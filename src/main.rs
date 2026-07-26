@@ -1,3 +1,5 @@
+mod split_operator;
+
 use ndarray::Array2;
 use num_complex::Complex;
 use rustfft::{FftPlanner, num_complex::Complex as RComplex};
