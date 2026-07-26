@@ -2,6 +2,18 @@ use ndarray::Array2;
 use num_complex::Complex;
 use rustfft::{FftPlanner, num_complex::Complex as RComplex};
 
+fn print_matrix_2dp(name: &str, mat: &Array2<Complex<f64>>) {
+    println!("{name}:");
+    for i in 0..mat.nrows() {
+        for j in 0..mat.ncols() {
+            let c = mat[(i, j)];
+            print!("{:>12.2}{:+.2}i ", c.re, c.im);
+        }
+        println!();
+    }
+    println!();
+}
+
 fn main() {
     let n = 4;
     let m = 6;
@@ -17,7 +29,7 @@ fn main() {
     // Clone the original matrix for later comparison.
     let orig_a = a.clone();
 
-    println!("Original matrix:\n{orig_a}\n");
+    print_matrix_2dp("Original matrix", &orig_a);
 
     let mut planner = FftPlanner::<f64>::new();
     let fft_rows = planner.plan_fft_forward(m);
@@ -73,7 +85,7 @@ fn main() {
         }
     }
 
-    println!("FFT (2D, forward):\n{a}\n");
+    print_matrix_2dp("FFT (2D, forward)", &a);
 
     // Inverse FFT along columns
     for j in 0..m {
@@ -113,8 +125,8 @@ fn main() {
         }
     }
 
-    println!("After inverse FFT (reconstructed):\n{a}\n");
+    print_matrix_2dp("After inverse FFT (reconstructed)", &a);
 
-    let diff_norm = (&a - &orig_a).mapv(|c| c.norm()).sum();
-    println!("Difference norm: {diff_norm}");
+    let diff_norm = (&a - &orig_a).mapv(|c| c.norm_sqr()).sum().sqrt();
+    println!("Difference L2 norm: {diff_norm}");
 }
