@@ -1,4 +1,4 @@
-mod split_operator;
+mod split_operator_2d;
 
 use ndarray::Array2;
 use num_complex::Complex;
