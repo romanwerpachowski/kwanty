@@ -1,4 +1,6 @@
 mod split_operator_2d;
+mod wave_functions;
+mod utils;
 
 use ndarray::Array2;
 use num_complex::Complex;

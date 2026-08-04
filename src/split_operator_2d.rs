@@ -175,90 +175,149 @@ impl SplitOperator2D {
 	/// Placeholder evolution step.
 	///
 	/// For now, this is a no-op to keep initialization compile-safe.
-	pub fn step(&mut self, psi: &mut Array2<Complex<f64>>) {
-		self.apply_kinetic_energy(psi);
+	pub fn step(&mut self, psi: &mut Array2<Complex<f64>>, workspace: &mut SplitOperator2DWorkspace) {
+		self.apply_kinetic_energy(psi, workspace);
 	}
 
-	pub fn apply_kinetic_energy(&mut self, psi: &mut Array2<Complex<f64>>) {
+	pub fn apply_kinetic_energy(&mut self, psi: &mut Array2<Complex<f64>>, workspace: &mut SplitOperator2DWorkspace) {
 		assert_eq!(psi.shape(), &[self.cfg.n_x, self.cfg.n_y]);
+		// Compute momentum space representation of psi. FFT has exp(-i j k) convention, as required to convert to momentum space.
+		self.fft2d_inplace(psi, workspace);
+		for i in 0..self.cfg.n_x {
+			for j in 0..self.cfg.n_y {
+				psi[(i, j)] *= (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass);
+			}
+		}
+		// Go back to position space. Inverse FFT has exp(+i j k) convention, as required to convert back to position space.
+		self.ifft2d_inplace(psi, workspace);
+	}
+
+	pub fn apply_potential_energy(&mut self, psi: &mut Array2<Complex<f64>>) {
+		assert_eq!(psi.shape(), &[self.cfg.n_x, self.cfg.n_y]);
+		for i in 0..self.cfg.n_x {
+			for j in 0..self.cfg.n_y {
+				psi[(i, j)] *= (self.cfg.potential)(self.x[i], self.y[j]);
+			}
+		}
 	}
 }
 
-	#[cfg(test)]
-	mod tests {
-		use super::*;
+#[cfg(test)]
+mod tests {
+	use super::*;
 
-		fn test_config() -> SplitOperator2DConfig {
-			SplitOperator2DConfig {
-				dt: 0.05,
-				dx: 0.5,
-				dy: 0.25,
-				x_min: -1.0,
-				y_min: 2.0,
-				n_x: 5,
-				n_y: 6,
-				mass: 2.0,
-				hbar: 1.5,
-				potential: |x, y| x + y,
-			}
+	fn test_config() -> SplitOperator2DConfig {
+		SplitOperator2DConfig {
+			dt: 0.05,
+			dx: 0.5,
+			dy: 0.25,
+			x_min: -1.0,
+			y_min: 2.0,
+			n_x: 5,
+			n_y: 6,
+			mass: 2.0,
+			hbar: 1.5,
+			potential: |x, y| x + y,
 		}
+	}
 
-		#[test]
-		fn default_config_uses_zero_potential() {
-			let cfg = SplitOperator2DConfig::default();
+	#[test]
+	fn default_config_uses_zero_potential() {
+		let cfg = SplitOperator2DConfig::default();
 
-			assert_eq!(cfg.dt, 0.01);
-			assert_eq!(cfg.dx, 1.0);
-			assert_eq!(cfg.dy, 1.0);
-			assert_eq!(cfg.x_min, 0.0);
-			assert_eq!(cfg.y_min, 0.0);
-			assert_eq!(cfg.n_x, 100);
-			assert_eq!(cfg.n_y, 100);
-			assert_eq!(cfg.mass, 1.0);
-			assert_eq!(cfg.hbar, 1.0);
-			assert_eq!((cfg.potential)(1.0, 2.0), 0.0);
+		assert_eq!(cfg.dt, 0.01);
+		assert_eq!(cfg.dx, 1.0);
+		assert_eq!(cfg.dy, 1.0);
+		assert_eq!(cfg.x_min, 0.0);
+		assert_eq!(cfg.y_min, 0.0);
+		assert_eq!(cfg.n_x, 100);
+		assert_eq!(cfg.n_y, 100);
+		assert_eq!(cfg.mass, 1.0);
+		assert_eq!(cfg.hbar, 1.0);
+		assert_eq!((cfg.potential)(1.0, 2.0), 0.0);
+	}
+
+	#[test]
+	fn new_builds_spatial_and_momentum_grids() {
+		let cfg = test_config();
+		let solver = SplitOperator2D::new(cfg);
+
+		assert_eq!(solver.dk_x, 0.8 * std::f64::consts::PI);
+		assert_eq!(solver.dk_y, 2.0 * std::f64::consts::PI / 1.5);
+		assert_eq!(solver.x.to_vec(), vec![-1.0, -0.5, 0.0, 0.5, 1.0]);
+		assert_eq!(solver.y.to_vec(), vec![2.0, 2.25, 2.5, 2.75, 3.0, 3.25]);
+		assert_eq!(solver.kx.to_vec(), vec![0.0, 0.8 * std::f64::consts::PI, 1.6 * std::f64::consts::PI, - 1.6 * std::f64::consts::PI, -0.8 * std::f64::consts::PI]);
+		assert_eq!(solver.ky.to_vec(), vec![
+			0.0,
+			2.0 * std::f64::consts::PI / 1.5,
+			4.0 * std::f64::consts::PI / 1.5,
+			6.0 * std::f64::consts::PI / 1.5,
+			-4.0 * std::f64::consts::PI / 1.5,
+			-2.0 * std::f64::consts::PI / 1.5,
+		]);
+	}
+
+	#[test]
+	fn fft_round_trip_restores_input() {
+		let solver = SplitOperator2D::new(test_config());
+		let mut workspace = solver.new_workspace();
+		let mut psi = Array2::from_shape_vec(
+			(solver.cfg.n_x, solver.cfg.n_y),
+			(0..solver.cfg.n_x * solver.cfg.n_y)
+				.map(|index| Complex::new(index as f64, -(index as f64) * 0.5))
+				.collect(),
+		)
+		.unwrap();
+		let original = psi.clone();
+
+		solver.fft2d_inplace(&mut psi, &mut workspace);
+		solver.ifft2d_inplace(&mut psi, &mut workspace);
+
+		for (actual, expected) in psi.iter().zip(original.iter()) {
+			assert!((actual.re - expected.re).abs() < 1e-10);
+			assert!((actual.im - expected.im).abs() < 1e-10);
 		}
+	}
 
-		#[test]
-		fn new_builds_spatial_and_momentum_grids() {
-			let cfg = test_config();
-			let solver = SplitOperator2D::new(cfg);
+	#[test]
+	fn apply_potential_energy_multiplies_pointwise() {
+		let mut solver = SplitOperator2D::new(test_config());
+		let mut psi = Array2::from_shape_vec(
+			(solver.cfg.n_x, solver.cfg.n_y),
+			(0..solver.cfg.n_x * solver.cfg.n_y)
+				.map(|index| Complex::new(index as f64 + 1.0, -(index as f64) * 0.25))
+				.collect(),
+		)
+		.unwrap();
+		let original = psi.clone();
 
-			assert_eq!(solver.dk_x, 0.8 * std::f64::consts::PI);
-			assert_eq!(solver.dk_y, 2.0 * std::f64::consts::PI / 1.5);
-			assert_eq!(solver.x.to_vec(), vec![-1.0, -0.5, 0.0, 0.5, 1.0]);
-			assert_eq!(solver.y.to_vec(), vec![2.0, 2.25, 2.5, 2.75, 3.0, 3.25]);
-			assert_eq!(solver.kx.to_vec(), vec![0.0, 0.8 * std::f64::consts::PI, 1.6 * std::f64::consts::PI, - 1.6 * std::f64::consts::PI, -0.8 * std::f64::consts::PI]);
-			assert_eq!(solver.ky.to_vec(), vec![
-				0.0,
-				2.0 * std::f64::consts::PI / 1.5,
-				4.0 * std::f64::consts::PI / 1.5,
-				6.0 * std::f64::consts::PI / 1.5,
-				-4.0 * std::f64::consts::PI / 1.5,
-				-2.0 * std::f64::consts::PI / 1.5,
-			]);
-		}
+		solver.apply_potential_energy(&mut psi);
 
-		#[test]
-		fn fft_round_trip_restores_input() {
-			let solver = SplitOperator2D::new(test_config());
-			let mut workspace = solver.new_workspace();
-			let mut psi = Array2::from_shape_vec(
-				(solver.cfg.n_x, solver.cfg.n_y),
-				(0..solver.cfg.n_x * solver.cfg.n_y)
-					.map(|index| Complex::new(index as f64, -(index as f64) * 0.5))
-					.collect(),
-			)
-			.unwrap();
-			let original = psi.clone();
-
-			solver.fft2d_inplace(&mut psi, &mut workspace);
-			solver.ifft2d_inplace(&mut psi, &mut workspace);
-
-			for (actual, expected) in psi.iter().zip(original.iter()) {
-				assert!((actual.re - expected.re).abs() < 1e-10);
-				assert!((actual.im - expected.im).abs() < 1e-10);
+		for i in 0..solver.cfg.n_x {
+			for j in 0..solver.cfg.n_y {
+				let factor = (solver.cfg.potential)(solver.x[i], solver.y[j]);
+				let expected = original[(i, j)] * factor;
+				let actual = psi[(i, j)];
+				assert!((actual.re - expected.re).abs() < 1e-12);
+				assert!((actual.im - expected.im).abs() < 1e-12);
 			}
 		}
 	}
 
+	#[test]
+	fn apply_kinetic_energy_constant_wavefunction_near_zero() {
+		let mut solver = SplitOperator2D::new(test_config());
+		let mut workspace = solver.new_workspace();
+		let mut psi = Array2::from_elem(
+			(solver.cfg.n_x, solver.cfg.n_y),
+			Complex::new(1.0, -0.5),
+		);
+
+		solver.apply_kinetic_energy(&mut psi, &mut workspace);
+
+		for value in &psi {
+			assert!(value.re.abs() < 1e-10);
+			assert!(value.im.abs() < 1e-10);
+		}
+	}
+}
