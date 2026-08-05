@@ -183,7 +183,7 @@ impl SplitOperator2D {
 		self.fft2d_inplace(psi, workspace);
 		for i in 0..self.cfg.n_x {
 			for j in 0..self.cfg.n_y {
-				psi[(i, j)] *= self.update_rate * (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass);
+				psi[(i, j)] *= 1.0 + self.update_rate * (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass);
 			}
 		}
 		// Go back to position space. Inverse FFT has exp(+i j k) convention, as required to convert back to position space.
@@ -194,7 +194,7 @@ impl SplitOperator2D {
 		assert_eq!(psi.shape(), &[self.cfg.n_x, self.cfg.n_y]);
 		for i in 0..self.cfg.n_x {
 			for j in 0..self.cfg.n_y {
-				psi[(i, j)] *= self.update_rate * (self.cfg.potential)(self.x[i], self.y[j]);
+				psi[(i, j)] *= 1.0 + self.update_rate * (self.cfg.potential)(self.x[i], self.y[j]);
 			}
 		}
 	}
@@ -232,7 +232,7 @@ mod tests {
 		assert_eq!(cfg.n_y, 100);
 		assert_eq!(cfg.mass, 1.0);
 		assert_eq!(cfg.hbar, 1.0);
-		assert_eq!((cfg.potential)(1.0, 2.0), 0.0);
+		assert_eq!((cfg.potential)(1.0, 2.0), 0.0);		
 	}
 
 	#[test]
@@ -240,6 +240,7 @@ mod tests {
 		let cfg = test_config();
 		let solver = SplitOperator2D::new(cfg);
 
+		assert_eq!(solver.update_rate, Complex::new(0.0, -cfg.dt / cfg.hbar));
 		assert_eq!(solver.x.to_vec(), vec![-1.0, -0.5, 0.0, 0.5, 1.0]);
 		assert_eq!(solver.y.to_vec(), vec![2.0, 2.25, 2.5, 2.75, 3.0, 3.25]);
 		assert_eq!(solver.kx.to_vec(), vec![0.0, 0.8 * std::f64::consts::PI, 1.6 * std::f64::consts::PI, - 1.6 * std::f64::consts::PI, -0.8 * std::f64::consts::PI]);
