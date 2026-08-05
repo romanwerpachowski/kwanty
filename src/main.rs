@@ -47,7 +47,7 @@ fn main() {
     let y0 = 0.0;
     let sigma_x = 0.1;
     let sigma_y = 0.1;
-    let k_x = 0.1;
+    let k_x = 10.0;
     let k_y = 0.0;
     let dt = 0.01;
     let n_steps = 50;
@@ -92,6 +92,11 @@ fn main() {
         println!("Spread after step {t}: ({:.4}, {:.4})", spread.0, spread.1);  
     }
 
-    gif_export::save_psi_frames_as_gif("psi_evolution.gif", &psi_frames, 4)
+    gif_export::save_psi_frames_as_gif(
+        "psi_evolution.gif",
+        &psi_frames,
+        4,
+        gif_export::ColorMap::Viridis,
+    )
         .expect("failed to write psi_evolution.gif");
 }

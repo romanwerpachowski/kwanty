@@ -6,17 +6,92 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy)]
+pub enum ColorMap {
+    Viridis,
+    Magma,
+    Turbo,
+    Grayscale,
+}
+
+fn gradient_color(t: f64, stops: &[(f64, [u8; 3])]) -> [u8; 3] {
+    if stops.is_empty() {
+        return [0, 0, 0];
+    }
+
+    let t = t.clamp(0.0, 1.0);
+    for w in stops.windows(2) {
+        let (t0, c0) = (w[0].0, w[0].1);
+        let (t1, c1) = (w[1].0, w[1].1);
+        if t <= t1 {
+            let alpha = if (t1 - t0).abs() <= f64::EPSILON {
+                0.0
+            } else {
+                (t - t0) / (t1 - t0)
+            };
+            let r = (c0[0] as f64 + alpha * (c1[0] as f64 - c0[0] as f64)).round() as u8;
+            let g = (c0[1] as f64 + alpha * (c1[1] as f64 - c0[1] as f64)).round() as u8;
+            let b = (c0[2] as f64 + alpha * (c1[2] as f64 - c0[2] as f64)).round() as u8;
+            return [r, g, b];
+        }
+    }
+
+    stops[stops.len() - 1].1
+}
+
+fn color_from_map(t: f64, color_map: ColorMap) -> [u8; 3] {
+    match color_map {
+        ColorMap::Viridis => {
+            // Anchor colors sampled from a viridis-like gradient.
+            const STOPS: &[(f64, [u8; 3])] = &[
+                (0.0, [68, 1, 84]),
+                (0.25, [59, 82, 139]),
+                (0.5, [33, 145, 140]),
+                (0.75, [94, 201, 98]),
+                (1.0, [253, 231, 37]),
+            ];
+            gradient_color(t, STOPS)
+        }
+        ColorMap::Magma => {
+            const STOPS: &[(f64, [u8; 3])] = &[
+                (0.0, [0, 0, 4]),
+                (0.25, [81, 18, 123]),
+                (0.5, [182, 55, 121]),
+                (0.75, [251, 140, 60]),
+                (1.0, [252, 253, 191]),
+            ];
+            gradient_color(t, STOPS)
+        }
+        ColorMap::Turbo => {
+            const STOPS: &[(f64, [u8; 3])] = &[
+                (0.0, [48, 18, 59]),
+                (0.25, [50, 121, 246]),
+                (0.5, [61, 252, 155]),
+                (0.75, [254, 178, 45]),
+                (1.0, [122, 4, 3]),
+            ];
+            gradient_color(t, STOPS)
+        }
+        ColorMap::Grayscale => {
+            let value = (t.clamp(0.0, 1.0) * 255.0).round() as u8;
+            [value, value, value]
+        }
+    }
+}
+
 pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     path: P,
     psi_frames: &[Array2<Complex<f64>>],
     frame_delay_cs: u16,
+    color_map: ColorMap,
 ) -> Result<(), Box<dyn Error>> {
     if psi_frames.is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi_frames is empty").into());
     }
 
-    let height = psi_frames[0].nrows();
-    let width = psi_frames[0].ncols();
+    let width = psi_frames[0].nrows();
+    let height = psi_frames[0].ncols();
     if width == 0 || height == 0 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi frame has zero size").into());
     }
@@ -25,7 +100,7 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     }
 
     for frame in psi_frames {
-        if frame.nrows() != height || frame.ncols() != width {
+        if frame.nrows() != width || frame.ncols() != height {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "all psi frames must have the same shape",
@@ -50,15 +125,17 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
 
     for psi in psi_frames {
         let mut rgb = vec![0_u8; width * height * 3];
-        for i in 0..height {
-            for j in 0..width {
-                let idx = (i * width + j) * 3;
+        for x_idx in 0..width {
+            for y_idx in 0..height {
+                // Image rows grow top-to-bottom; flip y so simulation y grows bottom-to-top.
+                let pixel_y = height - 1 - y_idx;
+                let idx = (pixel_y * width + x_idx) * 3;
                 // Sqrt improves low-intensity visibility in the rendered frames.
-                let intensity = (psi[(i, j)].norm_sqr() / max_intensity).clamp(0.0, 1.0).sqrt();
-                let value = (intensity * 255.0).round() as u8;
-                rgb[idx] = value;
-                rgb[idx + 1] = value;
-                rgb[idx + 2] = value;
+                let intensity = (psi[(x_idx, y_idx)].norm_sqr() / max_intensity).clamp(0.0, 1.0).sqrt();
+                let color = color_from_map(intensity, color_map);
+                rgb[idx] = color[0];
+                rgb[idx + 1] = color[1];
+                rgb[idx + 2] = color[2];
             }
         }
 
