@@ -5,7 +5,7 @@ mod utils;
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
 
-fn average_position(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &Array1<f64>) -> (f64, f64) {
+fn average_position_and_spread(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &Array1<f64>) -> ((f64, f64), (f64, f64)) {
     let mut total_weight = 0.0;
     let mut weighted_x_sum = 0.0;
     let mut weighted_y_sum = 0.0;
@@ -20,9 +20,22 @@ fn average_position(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &Array1<f64>
     }
 
     if total_weight == 0.0 {
-        (0.0, 0.0)
+        ((0.0, 0.0), (0.0, 0.0))
     } else {
-        (weighted_x_sum / total_weight, weighted_y_sum / total_weight)
+        let avg_x = weighted_x_sum / total_weight;
+        let avg_y = weighted_y_sum / total_weight;
+        let mut spread_x = 0.0;
+        let mut spread_y = 0.0;
+        for i in 0..psi.nrows() {
+            for j in 0..psi.ncols() {
+                let weight = psi[(i, j)].norm_sqr();
+                spread_x += weight * (x[i] - avg_x).powi(2);
+                spread_y += weight * (y[j] - avg_y).powi(2);
+            }
+        }
+        spread_x = (spread_x / total_weight).sqrt();
+        spread_y = (spread_y / total_weight).sqrt();
+        ((avg_x, avg_y), (spread_x, spread_y))
     }
 }
 
@@ -64,12 +77,14 @@ fn main() {
     let mut psi = Array2::from_shape_fn((n_x, n_y), |(i, j)| {
         initial_wave_function(split_operator.x[i], split_operator.y[j])
     });
-    let initial_avg_pos = average_position(&psi, &split_operator.x, &split_operator.y);
+    let (initial_avg_pos, initial_spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
     println!("Initial average position: ({:.4}, {:.4})", initial_avg_pos.0, initial_avg_pos.1);
+    println!("Initial spread: ({:.4}, {:.4})", initial_spread.0, initial_spread.1);
     for t in 0..n_steps {
         println!("Step {t}");
         split_operator.step(&mut psi, &mut split_operator_workspace);
-        let avg_pos = average_position(&psi, &split_operator.x, &split_operator.y);
+        let (avg_pos, spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
         println!("Average position after step {t}: ({:.4}, {:.4})", avg_pos.0, avg_pos.1);
+        println!("Spread after step {t}: ({:.4}, {:.4})", spread.0, spread.1);  
     }
 }
