@@ -203,6 +203,7 @@ impl SplitOperator2D {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use approx::assert_abs_diff_eq;
 
 	fn test_config() -> SplitOperator2DConfig {
 		SplitOperator2DConfig {
@@ -271,8 +272,8 @@ mod tests {
 		solver.ifft2d_inplace(&mut psi, &mut workspace);
 
 		for (actual, expected) in psi.iter().zip(original.iter()) {
-			assert!((actual.re - expected.re).abs() < 1e-10);
-			assert!((actual.im - expected.im).abs() < 1e-10);
+			assert_abs_diff_eq!(actual.re, expected.re, epsilon = 1e-10);
+			assert_abs_diff_eq!(actual.im, expected.im, epsilon = 1e-10);
 		}
 	}
 
@@ -295,8 +296,8 @@ mod tests {
 				let factor = (solver.cfg.potential)(solver.x[i], solver.y[j]);
 				let expected = original[(i, j)] * (factor * solver.update_rate).exp();
 				let actual = psi[(i, j)];
-				assert!((actual.re - expected.re).abs() < 1e-12);
-				assert!((actual.im - expected.im).abs() < 1e-12);
+				assert_abs_diff_eq!(actual.re, expected.re, epsilon = 1e-12);
+				assert_abs_diff_eq!(actual.im, expected.im, epsilon = 1e-12);
 			}
 		}
 	}
@@ -317,8 +318,8 @@ mod tests {
 			for j in 0..solver.cfg.n_y {
 				let actual = psi[(i, j)];
 				let expected = original[(i, j)];
-				assert!((actual.re - expected.re).abs() < 1e-12);
-				assert!((actual.im - expected.im).abs() < 1e-12);
+				assert_abs_diff_eq!(actual.re, expected.re, epsilon = 1e-12);
+				assert_abs_diff_eq!(actual.im, expected.im, epsilon = 1e-12);
 			}
 		}
 	}
