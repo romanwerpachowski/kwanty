@@ -8,6 +8,7 @@ ndarray = "0.17.2"
 ndarray-linalg = "0.18.1"
 rustfft = "6.4.1"
 num-complex = "0.4"
+gif = "0.13"
 
 [dev-dependencies]
 approx = "0.5"

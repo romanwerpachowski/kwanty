@@ -1,6 +1,7 @@
 mod split_operator_2d;
 mod wave_functions;
 mod utils;
+mod gif_export;
 
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
@@ -77,14 +78,20 @@ fn main() {
     let mut psi = Array2::from_shape_fn((n_x, n_y), |(i, j)| {
         initial_wave_function(split_operator.x[i], split_operator.y[j])
     });
+    let mut psi_frames = Vec::with_capacity(n_steps + 1);
+    psi_frames.push(psi.clone());
     let (initial_avg_pos, initial_spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
     println!("Initial average position: ({:.4}, {:.4})", initial_avg_pos.0, initial_avg_pos.1);
     println!("Initial spread: ({:.4}, {:.4})", initial_spread.0, initial_spread.1);
     for t in 0..n_steps {
         println!("Step {t}");
         split_operator.step(&mut psi, &mut split_operator_workspace);
+        psi_frames.push(psi.clone());
         let (avg_pos, spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
         println!("Average position after step {t}: ({:.4}, {:.4})", avg_pos.0, avg_pos.1);
         println!("Spread after step {t}: ({:.4}, {:.4})", spread.0, spread.1);  
     }
+
+    gif_export::save_psi_frames_as_gif("psi_evolution.gif", &psi_frames, 4)
+        .expect("failed to write psi_evolution.gif");
 }
