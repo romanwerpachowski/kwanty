@@ -183,7 +183,7 @@ impl SplitOperator2D {
 		self.fft2d_inplace(psi, workspace);
 		for i in 0..self.cfg.n_x {
 			for j in 0..self.cfg.n_y {
-				psi[(i, j)] *= 1.0 + self.update_rate * (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass);
+				psi[(i, j)] *= (self.update_rate * (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass)).exp();
 			}
 		}
 		// Go back to position space. Inverse FFT has exp(+i j k) convention, as required to convert back to position space.
@@ -194,7 +194,7 @@ impl SplitOperator2D {
 		assert_eq!(psi.shape(), &[self.cfg.n_x, self.cfg.n_y]);
 		for i in 0..self.cfg.n_x {
 			for j in 0..self.cfg.n_y {
-				psi[(i, j)] *= 1.0 + self.update_rate * (self.cfg.potential)(self.x[i], self.y[j]);
+				psi[(i, j)] *= (self.update_rate * (self.cfg.potential)(self.x[i], self.y[j])).exp();
 			}
 		}
 	}
@@ -293,7 +293,7 @@ mod tests {
 		for i in 0..solver.cfg.n_x {
 			for j in 0..solver.cfg.n_y {
 				let factor = (solver.cfg.potential)(solver.x[i], solver.y[j]);
-				let expected = original[(i, j)] * factor * solver.update_rate;
+				let expected = original[(i, j)] * (factor * solver.update_rate).exp();
 				let actual = psi[(i, j)];
 				assert!((actual.re - expected.re).abs() < 1e-12);
 				assert!((actual.im - expected.im).abs() < 1e-12);
@@ -309,12 +309,17 @@ mod tests {
 			(solver.cfg.n_x, solver.cfg.n_y),
 			Complex::new(1.0, -0.5),
 		);
+		let original = psi.clone();
 
-		solver.apply_kinetic_energy(&mut psi, &mut workspace);
+		solver.apply_kinetic_energy(&mut psi, &mut workspace);		
 
-		for value in &psi {
-			assert!(value.re.abs() < 1e-10);
-			assert!(value.im.abs() < 1e-10);
+		for i in 0..solver.cfg.n_x {
+			for j in 0..solver.cfg.n_y {
+				let actual = psi[(i, j)];
+				let expected = original[(i, j)];
+				assert!((actual.re - expected.re).abs() < 1e-12);
+				assert!((actual.im - expected.im).abs() < 1e-12);
+			}
 		}
 	}
 }
