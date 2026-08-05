@@ -16,7 +16,7 @@ pub fn gaussian_2d(x0: f64, y0: f64, sigma_x: f64, sigma_y: f64, k_x: f64, k_y: 
 mod tests {
 	use super::*;
     use approx::assert_abs_diff_eq;
-    use crate::utils::integrate_2d;
+    use crate::utils::tests::integrate_2d;
 
     #[test]
     fn wave_function_is_properly_normalized() {

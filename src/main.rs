@@ -4,19 +4,6 @@ mod utils;
 
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
-use rustfft::{FftPlanner, num_complex::Complex as RComplex};
-
-fn print_matrix_2dp(name: &str, mat: &Array2<Complex<f64>>) {
-    println!("{name}:");
-    for i in 0..mat.nrows() {
-        for j in 0..mat.ncols() {
-            let c = mat[(i, j)];
-            print!("{:>12.2}{:+.2}i ", c.re, c.im);
-        }
-        println!();
-    }
-    println!();
-}
 
 fn average_position(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &Array1<f64>) -> (f64, f64) {
     let mut total_weight = 0.0;

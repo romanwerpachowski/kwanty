@@ -1,27 +1,41 @@
-pub fn integrate_2d<F>(f: &F, x_min: f64, x_max: f64, y_min: f64, y_max: f64, nx: usize, ny: usize) -> f64
-where
-    F: Fn(f64, f64) -> f64,
-    // Simple 2D integral.
-{
-    let dx = (x_max - x_min) / nx as f64;
-    let dy = (y_max - y_min) / ny as f64;
+use ndarray::Array2;
+use num_complex::Complex;
 
-    let mut integral = 0.0;
-
-    for i in 0..nx {
-        for j in 0..ny {
-            let x = x_min + (i as f64 + 0.5) * dx;
-            let y = y_min + (j as f64 + 0.5) * dy;
-            integral += f(x, y);
+pub fn print_matrix_2dp(name: &str, mat: &Array2<Complex<f64>>) {
+    println!("{name}:");
+    for i in 0..mat.nrows() {
+        for j in 0..mat.ncols() {
+            let c = mat[(i, j)];
+            print!("{:>12.2}{:+.2}i ", c.re, c.im);
         }
+        println!();
     }
-
-    integral * dx * dy
+    println!();
 }
 
+
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub mod tests {
+    pub fn integrate_2d<F>(f: &F, x_min: f64, x_max: f64, y_min: f64, y_max: f64, nx: usize, ny: usize) -> f64
+where
+    F: Fn(f64, f64) -> f64,
+    // Simple 2D integral. Used for testing purposes. Not optimized for performance or accuracy.
+    {
+        let dx = (x_max - x_min) / nx as f64;
+        let dy = (y_max - y_min) / ny as f64;
+
+        let mut integral = 0.0;
+
+        for i in 0..nx {
+            for j in 0..ny {
+                let x = x_min + (i as f64 + 0.5) * dx;
+                let y = y_min + (j as f64 + 0.5) * dy;
+                integral += f(x, y);
+            }
+        }
+
+        integral * dx * dy
+    }
 
     #[test]
     fn integrate_2d_constant_function() {

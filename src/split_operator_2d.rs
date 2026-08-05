@@ -39,8 +39,6 @@ impl Default for SplitOperator2DConfig {
 /// Minimal split-operator state holder.
 pub struct SplitOperator2D {
 	pub cfg: SplitOperator2DConfig,
-	pub dk_x: f64, // Momentum space step in x-direction
-	pub dk_y: f64, // Momentum space step in y-direction
 	pub x: Array1<f64>, // Spatial grid in x-direction
 	pub y: Array1<f64>, // Spatial grid in y-direction
 	pub kx: Array1<f64>, // Momentum space grid in x-direction
@@ -49,7 +47,7 @@ pub struct SplitOperator2D {
 	fft_cols: Arc<dyn Fft<f64>>, // FFT plan for columns
 	ifft_rows: Arc<dyn Fft<f64>>, // inverse FFT plan for rows
 	ifft_cols: Arc<dyn Fft<f64>>, // inverse FFT plan for columns
-	
+	update_rate: Complex<f64>, // equal to - dt * i / hbar
 }
 
 pub struct SplitOperator2DWorkspace {
@@ -81,8 +79,6 @@ impl SplitOperator2D {
 		let ifft_cols = planner.plan_fft_inverse(cfg.n_x);
 		Self { 
 			cfg: cfg,
-			dk_x: dk_x,
-			dk_y: dk_y,
 			x: Array1::from_iter((0..cfg.n_x).map(|i| cfg.x_min + i as f64 * cfg.dx)),
 			y: Array1::from_iter((0..cfg.n_y).map(|j| cfg.y_min + j as f64 * cfg.dy)),
 			kx: compute_momentum_grid(cfg.n_x, dk_x),
@@ -91,6 +87,7 @@ impl SplitOperator2D {
 			fft_cols: fft_cols,
 			ifft_rows: ifft_rows,
 			ifft_cols: ifft_cols,
+			update_rate: Complex::new(0.0, -cfg.dt / cfg.hbar),
 		}		
 	}
 
@@ -177,6 +174,7 @@ impl SplitOperator2D {
 	/// For now, this is a no-op to keep initialization compile-safe.
 	pub fn step(&mut self, psi: &mut Array2<Complex<f64>>, workspace: &mut SplitOperator2DWorkspace) {
 		self.apply_kinetic_energy(psi, workspace);
+		self.apply_potential_energy(psi);
 	}
 
 	pub fn apply_kinetic_energy(&mut self, psi: &mut Array2<Complex<f64>>, workspace: &mut SplitOperator2DWorkspace) {
@@ -185,7 +183,7 @@ impl SplitOperator2D {
 		self.fft2d_inplace(psi, workspace);
 		for i in 0..self.cfg.n_x {
 			for j in 0..self.cfg.n_y {
-				psi[(i, j)] *= (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass);
+				psi[(i, j)] *= self.update_rate * (self.kx[i].powi(2) + self.ky[j].powi(2)) * self.cfg.hbar * self.cfg.hbar / (2.0 * self.cfg.mass);
 			}
 		}
 		// Go back to position space. Inverse FFT has exp(+i j k) convention, as required to convert back to position space.
@@ -196,7 +194,7 @@ impl SplitOperator2D {
 		assert_eq!(psi.shape(), &[self.cfg.n_x, self.cfg.n_y]);
 		for i in 0..self.cfg.n_x {
 			for j in 0..self.cfg.n_y {
-				psi[(i, j)] *= (self.cfg.potential)(self.x[i], self.y[j]);
+				psi[(i, j)] *= self.update_rate * (self.cfg.potential)(self.x[i], self.y[j]);
 			}
 		}
 	}
@@ -242,8 +240,6 @@ mod tests {
 		let cfg = test_config();
 		let solver = SplitOperator2D::new(cfg);
 
-		assert_eq!(solver.dk_x, 0.8 * std::f64::consts::PI);
-		assert_eq!(solver.dk_y, 2.0 * std::f64::consts::PI / 1.5);
 		assert_eq!(solver.x.to_vec(), vec![-1.0, -0.5, 0.0, 0.5, 1.0]);
 		assert_eq!(solver.y.to_vec(), vec![2.0, 2.25, 2.5, 2.75, 3.0, 3.25]);
 		assert_eq!(solver.kx.to_vec(), vec![0.0, 0.8 * std::f64::consts::PI, 1.6 * std::f64::consts::PI, - 1.6 * std::f64::consts::PI, -0.8 * std::f64::consts::PI]);
@@ -296,7 +292,7 @@ mod tests {
 		for i in 0..solver.cfg.n_x {
 			for j in 0..solver.cfg.n_y {
 				let factor = (solver.cfg.potential)(solver.x[i], solver.y[j]);
-				let expected = original[(i, j)] * factor;
+				let expected = original[(i, j)] * factor * solver.update_rate;
 				let actual = psi[(i, j)];
 				assert!((actual.re - expected.re).abs() < 1e-12);
 				assert!((actual.im - expected.im).abs() < 1e-12);
