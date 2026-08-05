@@ -30,7 +30,7 @@ impl Default for SplitOperator2DConfig {
 			n_y: 100,
 			mass: 1.0,
 			hbar: 1.0,
-			potential: |x, y| 0.0, // Default to zero potential
+			potential: |_x, _y| 0.0, // Default to zero potential
 		}
 	}
 }
