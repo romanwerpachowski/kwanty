@@ -123,8 +123,8 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     let mut encoder = Encoder::new(&mut output, width as u16, height as u16, &[])?;
     encoder.set_repeat(Repeat::Infinite)?;
 
-    for psi in psi_frames {
-        let mut rgb = vec![0_u8; width * height * 3];
+    let mut rgb = vec![0_u8; width * height * 3];
+    for psi in psi_frames {        
         for x_idx in 0..width {
             for y_idx in 0..height {
                 // Image rows grow top-to-bottom; flip y so simulation y grows bottom-to-top.
