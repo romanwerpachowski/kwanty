@@ -3,7 +3,7 @@ use num_complex::Complex;
 use rustfft::{num_complex::Complex as RComplex, Fft, FftPlanner};
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 pub struct SplitOperator2DConfig {
 	pub dt: f64, // Time step
 	pub dx: f64, // Spatial step in x-direction
@@ -14,7 +14,7 @@ pub struct SplitOperator2DConfig {
 	pub n_y: usize, // Number of grid points in the y-direction
 	pub mass: f64, // Particle mass
 	pub hbar: f64, // Reduced Planck's constant
-	pub potential: fn(f64, f64) -> f64, // Potential function (to be defined later)
+	pub potential: Arc<dyn Fn(f64, f64) -> f64>, // Potential function (to be defined later)
 }
 
 // Default implementation for SplitOperator2DConfig
@@ -30,7 +30,7 @@ impl Default for SplitOperator2DConfig {
 			n_y: 100,
 			mass: 1.0,
 			hbar: 1.0,
-			potential: |_x, _y| 0.0, // Default to zero potential
+			potential: Arc::new(|_x, _y| 0.0), // Default to zero potential
 		}
 	}
 }
@@ -78,7 +78,7 @@ impl SplitOperator2D {
 		let ifft_rows = planner.plan_fft_inverse(cfg.n_y);
 		let ifft_cols = planner.plan_fft_inverse(cfg.n_x);
 		Self { 
-			cfg: cfg,
+			cfg: cfg.clone(),
 			x: Array1::from_iter((0..cfg.n_x).map(|i| cfg.x_min + i as f64 * cfg.dx)),
 			y: Array1::from_iter((0..cfg.n_y).map(|j| cfg.y_min + j as f64 * cfg.dy)),
 			kx: compute_momentum_grid(cfg.n_x, dk_x),
@@ -239,7 +239,7 @@ mod tests {
 	#[test]
 	fn new_builds_spatial_and_momentum_grids() {
 		let cfg = test_config();
-		let solver = SplitOperator2D::new(cfg);
+		let solver = SplitOperator2D::new(cfg.clone());
 
 		assert_eq!(solver.update_rate, Complex::new(0.0, -cfg.dt / cfg.hbar));
 		assert_eq!(solver.x.to_vec(), vec![-1.0, -0.5, 0.0, 0.5, 1.0]);

@@ -2,9 +2,11 @@ mod split_operator_2d;
 mod wave_functions;
 mod utils;
 mod gif_export;
+mod potentials_2d;
 
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
+use std::sync::Arc;
 
 fn average_position_and_spread(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &Array1<f64>) -> ((f64, f64), (f64, f64)) {
     let mut total_weight = 0.0;
@@ -50,8 +52,8 @@ fn main() {
     let k_x = 10.0;
     let k_y = 0.0;
     let dt = 0.01;
-    let n_steps = 50;
-    let potential = |_x: f64, _y: f64| 0.0;
+    let n_steps = 200;
+    let potential = Arc::new(potentials_2d::harmonic_2d(1.0, 1.0));
     let width_x = 20.0;
     let width_y = 20.0;
     let min_x = -10.0;
