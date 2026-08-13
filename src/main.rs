@@ -136,7 +136,7 @@ fn rectangular_well() -> (
     let min_y = -5.0;
     let width_x = 10.0;
     let width_y = 10.0;
-    let wall_thickness = 0.5;
+    let wall_thickness = 0.25;
     let potential = Arc::new(potentials_2d::rectangular_well_2d(min_x + wall_thickness, min_x + width_x - wall_thickness, min_y + wall_thickness, min_y + width_y - wall_thickness));
     let dx = width_x / n_x as f64;
     let dy = width_y / n_y as f64;
