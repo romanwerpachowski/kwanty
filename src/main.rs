@@ -42,7 +42,7 @@ fn average_position_and_spread(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &
     }
 }
 
-fn main() {
+fn main_rotating_packet() {
     let n_x = 256;
     let n_y = 256;
     let x0 = 0.0;
@@ -103,4 +103,8 @@ fn main() {
         gif_export::ColorMap::Viridis,
     )
         .expect("failed to write psi_evolution.gif");
+}
+
+fn main() {
+    main_rotating_packet();
 }
