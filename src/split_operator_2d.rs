@@ -216,7 +216,7 @@ mod tests {
 			n_y: 6,
 			mass: 2.0,
 			hbar: 1.5,
-			potential: |x, y| x + y,
+			potential: Arc::new(|x, y| x + y),
 		}
 	}
 
