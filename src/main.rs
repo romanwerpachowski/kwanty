@@ -42,7 +42,44 @@ fn average_position_and_spread(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &
     }
 }
 
-fn main_rotating_packet() -> Vec<Array2<Complex<f64>>> {
+fn simulate_and_collect_frames<F>(
+    split_operator_cfg: split_operator_2d::SplitOperator2DConfig,
+    initial_wave_function: F,
+    n_steps: usize,
+) -> Vec<Array2<Complex<f64>>>
+where
+    F: Fn(f64, f64) -> Complex<f64>,
+{
+    let n_x = split_operator_cfg.n_x;
+    let n_y = split_operator_cfg.n_y;
+    let mut split_operator = split_operator_2d::SplitOperator2D::new(split_operator_cfg);
+    let mut split_operator_workspace = split_operator.new_workspace();
+    let mut psi = Array2::from_shape_fn((n_x, n_y), |(i, j)| {
+        initial_wave_function(split_operator.x[i], split_operator.y[j])
+    });
+    let mut psi_frames = Vec::with_capacity(n_steps + 1);
+    psi_frames.push(psi.clone());
+    let (initial_avg_pos, initial_spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
+    let mut avg_positions = Vec::with_capacity(n_steps + 1);
+    avg_positions.push(initial_avg_pos);
+    let mut spreads = Vec::with_capacity(n_steps + 1);
+    spreads.push(initial_spread);
+    for t in 0..n_steps {
+        println!("Step {t}");
+        split_operator.step(&mut psi, &mut split_operator_workspace);
+        psi_frames.push(psi.clone());
+        let (avg_pos, spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
+        avg_positions.push(avg_pos);
+        spreads.push(spread);
+    }
+    psi_frames
+}
+
+fn rotating_packet() -> (
+    split_operator_2d::SplitOperator2DConfig,
+    impl Fn(f64, f64) -> Complex<f64>,
+    usize,
+) {
     let n_x = 256;
     let n_y = 256;
     let x0 = 0.0;
@@ -77,31 +114,12 @@ fn main_rotating_packet() -> Vec<Array2<Complex<f64>>> {
         potential,
     };
     let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
-    let mut split_operator = split_operator_2d::SplitOperator2D::new(split_operator_cfg);
-    let mut split_operator_workspace = split_operator.new_workspace();
-    let mut psi = Array2::from_shape_fn((n_x, n_y), |(i, j)| {
-        initial_wave_function(split_operator.x[i], split_operator.y[j])
-    });
-    let mut psi_frames = Vec::with_capacity(n_steps + 1);
-    psi_frames.push(psi.clone());
-    let (initial_avg_pos, initial_spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
-    let mut avg_positions = Vec::with_capacity(n_steps + 1);
-    avg_positions.push(initial_avg_pos);
-    let mut spreads = Vec::with_capacity(n_steps + 1);
-    spreads.push(initial_spread);
-    for t in 0..n_steps {
-        println!("Step {t}");
-        split_operator.step(&mut psi, &mut split_operator_workspace);
-        psi_frames.push(psi.clone());
-        let (avg_pos, spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
-        avg_positions.push(avg_pos);
-        spreads.push(spread);
-    }    
-    return psi_frames;
+    (split_operator_cfg, initial_wave_function, n_steps)
 }
 
 fn main() {
-    let psi_frames = main_rotating_packet();
+    let (split_operator_cfg, initial_wave_function, n_steps) = rotating_packet();
+    let psi_frames = simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
     gif_export::save_psi_frames_as_gif(
         "psi_evolution.gif",
         &psi_frames,
