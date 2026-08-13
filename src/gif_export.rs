@@ -90,17 +90,17 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi_frames is empty").into());
     }
 
-    let width = psi_frames[0].nrows();
-    let height = psi_frames[0].ncols();
-    if width == 0 || height == 0 {
+    let img_width = psi_frames[0].nrows();
+    let img_height = psi_frames[0].ncols() + 1; // add 1 to height to account for the extra row at the bottom for the progress bar
+    if img_width == 0 || img_height == 0 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi frame has zero size").into());
     }
-    if width > u16::MAX as usize || height > u16::MAX as usize {
+    if img_width > u16::MAX as usize || img_height > u16::MAX as usize {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi frame dimensions exceed GIF limits").into());
     }
 
     for frame in psi_frames {
-        if frame.nrows() != width || frame.ncols() != height {
+        if frame.nrows() != psi_frames[0].nrows() || frame.ncols() != psi_frames[0].ncols() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "all psi frames must have the same shape",
@@ -120,16 +120,16 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     }
 
     let mut output = File::create(path)?;
-    let mut encoder = Encoder::new(&mut output, width as u16, height as u16, &[])?;
+    let mut encoder = Encoder::new(&mut output, img_width as u16, img_height as u16, &[])?;
     encoder.set_repeat(Repeat::Infinite)?;
 
-    let mut rgb = vec![0_u8; width * height * 3];
-    for psi in psi_frames {        
-        for x_idx in 0..width {
-            for y_idx in 0..height {
-                // Image rows grow top-to-bottom; flip y so simulation y grows bottom-to-top.
-                let pixel_y = height - 1 - y_idx;
-                let idx = (pixel_y * width + x_idx) * 3;
+    let mut rgb = vec![0_u8; img_width * img_height * 3];
+    for (frame_idx, psi) in psi_frames.iter().enumerate() {
+        for x_idx in 0..img_width {
+            for y_idx in 0..img_height - 1 {
+                // Image rows grow top-to-bottom; flip y so simulation y grows bottom-to-top. Leave room for the progress bar at the bottom.
+                let pixel_y = img_height - 2 - y_idx;
+                let idx = (pixel_y * img_width + x_idx) * 3;
                 // Sqrt improves low-intensity visibility in the rendered frames.
                 let intensity = (psi[(x_idx, y_idx)].norm_sqr() / max_intensity).clamp(0.0, 1.0).sqrt();
                 let color = color_from_map(intensity, color_map);
@@ -138,8 +138,16 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
                 rgb[idx + 2] = color[2];
             }
         }
+        let progress_bar_length = img_width * (frame_idx + 1) / psi_frames.len();
+        for x_idx in 0..progress_bar_length {
+            let pixel_y = img_height - 1; // bottom row
+            let idx = (pixel_y * img_width + x_idx) * 3;
+            rgb[idx] = 255;
+            rgb[idx + 1] = 255;
+            rgb[idx + 2] = 255;
+        }
 
-        let mut frame = Frame::from_rgb_speed(width as u16, height as u16, &rgb, 10);
+        let mut frame = Frame::from_rgb_speed(img_width as u16, img_height as u16, &rgb, 10);
         frame.delay = frame_delay_cs;
         encoder.write_frame(&frame)?;
     }
