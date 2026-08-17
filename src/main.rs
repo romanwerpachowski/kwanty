@@ -162,7 +162,7 @@ fn main() {
     let (split_operator_cfg, initial_wave_function, n_steps) = rectangular_well();
     let psi_frames = simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
     movie_writer::save_psi_frames_as_movie(
-        "psi_evolution.mp4",
+        "psi_evolution",
         &psi_frames,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,

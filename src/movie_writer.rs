@@ -5,6 +5,7 @@ use std::error::Error;
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 #[allow(dead_code)]
@@ -297,6 +298,27 @@ impl MovieWriter for Mp4MovieWriter {
     }
 }
 
+/// Returns the output path with the extension required by `format`.
+///
+/// The caller must provide a path without an extension so that the selected
+/// movie format cannot silently replace a caller-supplied extension.
+fn movie_path(path: &Path, format: MovieFormat) -> Result<PathBuf, io::Error> {
+    if path.extension().is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "movie path must not have an extension",
+        ));
+    }
+
+    let extension = match format {
+        MovieFormat::Gif => "gif",
+        MovieFormat::Mp4 => "mp4",
+    };
+    let mut output_path = path.to_path_buf();
+    output_path.set_extension(extension);
+    Ok(output_path)
+}
+
 /// Renders wavefunction frames and writes them in the selected movie format.
 pub fn save_psi_frames_as_movie<P: AsRef<Path>>(
     path: P,
@@ -304,22 +326,15 @@ pub fn save_psi_frames_as_movie<P: AsRef<Path>>(
     options: MovieOptions,
     format: MovieFormat,
 ) -> Result<(), Box<dyn Error>> {
+    let output_path = movie_path(path.as_ref(), format)?;
     let (width, height, frames) = render_rgb_frames(psi_frames, options)?;
     match format {
-        MovieFormat::Gif => GifMovieWriter.write(
-            path.as_ref(),
-            width,
-            height,
-            &frames,
-            options.frame_delay_cs,
-        ),
-        MovieFormat::Mp4 => Mp4MovieWriter.write(
-            path.as_ref(),
-            width,
-            height,
-            &frames,
-            options.frame_delay_cs,
-        ),
+        MovieFormat::Gif => {
+            GifMovieWriter.write(&output_path, width, height, &frames, options.frame_delay_cs)
+        }
+        MovieFormat::Mp4 => {
+            Mp4MovieWriter.write(&output_path, width, height, &frames, options.frame_delay_cs)
+        }
     }
 }
 
@@ -358,6 +373,24 @@ mod tests {
     fn rgb_at(frame: &[u8], width: usize, x: usize, y: usize) -> [u8; 3] {
         let index = (y * width + x) * 3;
         [frame[index], frame[index + 1], frame[index + 2]]
+    }
+
+    #[test]
+    fn movie_path_uses_format_extension() {
+        assert_eq!(
+            movie_path(Path::new("output/movie"), MovieFormat::Gif).unwrap(),
+            PathBuf::from("output/movie.gif")
+        );
+        assert_eq!(
+            movie_path(Path::new("output/movie"), MovieFormat::Mp4).unwrap(),
+            PathBuf::from("output/movie.mp4")
+        );
+    }
+
+    #[test]
+    fn movie_path_rejects_existing_extension() {
+        let error = movie_path(Path::new("output/movie.avi"), MovieFormat::Mp4).unwrap_err();
+        assert_eq!(error.to_string(), "movie path must not have an extension");
     }
 
     #[test]
