@@ -37,7 +37,7 @@ pub struct MovieOptions {
 pub enum MovieFormat {
     /// Animated GIF
     Gif,
-    /// H.264 MP4 
+    /// H.264 MP4
     Mp4,
 }
 
@@ -341,4 +341,93 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
         },
         MovieFormat::Gif,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grayscale_options(pixel_size: usize) -> MovieOptions {
+        MovieOptions {
+            frame_delay_cs: 1,
+            color_map: ColorMap::Grayscale,
+            pixel_size,
+        }
+    }
+
+    fn rgb_at(frame: &[u8], width: usize, x: usize, y: usize) -> [u8; 3] {
+        let index = (y * width + x) * 3;
+        [frame[index], frame[index + 1], frame[index + 2]]
+    }
+
+    #[test]
+    fn render_rgb_frames_rejects_invalid_input() {
+        let frame = Array2::from_elem((2, 2), Complex::new(1.0, 0.0));
+
+        let empty_error = render_rgb_frames(&[], grayscale_options(1)).unwrap_err();
+        assert_eq!(empty_error.to_string(), "psi_frames is empty");
+
+        let zero_pixel_error =
+            render_rgb_frames(&[frame.clone()], grayscale_options(0)).unwrap_err();
+        assert_eq!(
+            zero_pixel_error.to_string(),
+            "pixel_size must be greater than 0"
+        );
+
+        let mismatched_frame = Array2::from_elem((1, 2), Complex::new(1.0, 0.0));
+        let shape_error =
+            render_rgb_frames(&[frame, mismatched_frame], grayscale_options(1)).unwrap_err();
+        assert_eq!(
+            shape_error.to_string(),
+            "all psi frames must have the same shape"
+        );
+    }
+
+    #[test]
+    fn render_rgb_frames_scales_and_orients_wavefunction_pixels() {
+        let frame = Array2::from_shape_vec(
+            (2, 2),
+            vec![
+                Complex::new(1.0, 0.0),
+                Complex::new(0.0, 0.0),
+                Complex::new(0.0, 0.0),
+                Complex::new(0.25, 0.0),
+            ],
+        )
+        .unwrap();
+
+        let (width, height, frames) = render_rgb_frames(&[frame], grayscale_options(2)).unwrap();
+
+        assert_eq!((width, height), (4, 5));
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].len(), width * height * 3);
+        assert_eq!(rgb_at(&frames[0], width, 0, 2), [255, 255, 255]);
+        assert_eq!(rgb_at(&frames[0], width, 2, 0), [64, 64, 64]);
+    }
+
+    #[test]
+    fn render_rgb_frames_draws_progress_bar_per_frame() {
+        let frames = vec![
+            Array2::from_elem((2, 1), Complex::new(1.0, 0.0)),
+            Array2::from_elem((2, 1), Complex::new(1.0, 0.0)),
+        ];
+
+        let (width, height, rendered_frames) =
+            render_rgb_frames(&frames, grayscale_options(1)).unwrap();
+
+        assert_eq!((width, height), (2, 2));
+        assert_eq!(
+            rgb_at(&rendered_frames[0], width, 0, height - 1),
+            [255, 255, 255]
+        );
+        assert_eq!(rgb_at(&rendered_frames[0], width, 1, height - 1), [0, 0, 0]);
+        assert_eq!(
+            rgb_at(&rendered_frames[1], width, 0, height - 1),
+            [255, 255, 255]
+        );
+        assert_eq!(
+            rgb_at(&rendered_frames[1], width, 1, height - 1),
+            [255, 255, 255]
+        );
+    }
 }
