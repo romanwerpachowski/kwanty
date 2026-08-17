@@ -1,7 +1,7 @@
 mod split_operator_2d;
 mod wave_functions;
 mod utils;
-mod gif_export;
+mod movie_writer;
 mod potentials_2d;
 
 use ndarray::{Array1, Array2};
@@ -131,7 +131,7 @@ fn rectangular_well() -> (
     let k_x = 3.0;
     let k_y = 1.0;
     let dt = 0.01;
-    let n_steps = 100;
+    let n_steps = 1000;
     let min_x = -5.0;
     let min_y = -5.0;
     let width_x = 10.0;
@@ -161,12 +161,15 @@ fn rectangular_well() -> (
 fn main() {
     let (split_operator_cfg, initial_wave_function, n_steps) = rectangular_well();
     let psi_frames = simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
-    gif_export::save_psi_frames_as_gif(
-        "psi_evolution.gif",
+    movie_writer::save_psi_frames_as_movie(
+        "psi_evolution.mp4",
         &psi_frames,
-        4,
-        gif_export::ColorMap::Viridis,
-        5,
+        movie_writer::MovieOptions {
+            frame_delay_cs: 4,
+            color_map: movie_writer::ColorMap::Viridis,
+            pixel_size: 5,
+        },
+        movie_writer::MovieFormat::Mp4,
     )
-        .expect("failed to write psi_evolution.gif");
+        .expect("failed to write movie");
 }
