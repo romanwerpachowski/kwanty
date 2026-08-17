@@ -131,7 +131,7 @@ fn rectangular_well() -> (
     let k_x = 3.0;
     let k_y = 1.0;
     let dt = 0.01;
-    let n_steps = 1000;
+    let n_steps = 100;
     let min_x = -5.0;
     let min_y = -5.0;
     let width_x = 10.0;
@@ -166,6 +166,7 @@ fn main() {
         &psi_frames,
         4,
         gif_export::ColorMap::Viridis,
+        5,
     )
         .expect("failed to write psi_evolution.gif");
 }

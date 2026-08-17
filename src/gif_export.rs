@@ -85,16 +85,34 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     psi_frames: &[Array2<Complex<f64>>],
     frame_delay_cs: u16,
     color_map: ColorMap,
-) -> Result<(), Box<dyn Error>> {
+    pixel_size: usize,
+) -> Result<(), Box<dyn Error>> {    
+    /*
+    Saves a sequence of 2D wavefunction frames as an animated GIF.
+
+    Arguments:
+    - `path`: The file path to save the GIF.
+    - `psi_frames`: A slice of 2D arrays representing the wavefunction at each time step.
+    - `frame_delay_cs`: Delay between frames in centiseconds (1/100 of a second).
+    - `color_map`: The color map to use for visualizing the wavefunction intensity.
+    - `pixel_size`: The size of each pixel in the output GIF (for scaling).
+    */
+    if pixel_size == 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "pixel_size must be greater than 0").into());
+    }
     if psi_frames.is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi_frames is empty").into());
     }
-
-    let img_width = psi_frames[0].nrows();
-    let img_height = psi_frames[0].ncols() + 1; // add 1 to height to account for the extra row at the bottom for the progress bar
-    if img_width == 0 || img_height == 0 {
+    if psi_frames[0].nrows() == 0 || psi_frames[0].ncols() == 0 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi frame has zero size").into());
     }
+
+    let psi_width = psi_frames[0].nrows();
+    let psi_height = psi_frames[0].ncols();
+
+    let img_width = psi_width * pixel_size;
+    let img_height = psi_height * pixel_size + 1; // add 1 to height to account for the extra row at the bottom for the progress bar
+    
     if img_width > u16::MAX as usize || img_height > u16::MAX as usize {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi frame dimensions exceed GIF limits").into());
     }
@@ -125,17 +143,21 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
 
     let mut rgb = vec![0_u8; img_width * img_height * 3];
     for (frame_idx, psi) in psi_frames.iter().enumerate() {
-        for x_idx in 0..img_width {
-            for y_idx in 0..img_height - 1 {
-                // Image rows grow top-to-bottom; flip y so simulation y grows bottom-to-top. Leave room for the progress bar at the bottom.
-                let pixel_y = img_height - 2 - y_idx;
-                let idx = (pixel_y * img_width + x_idx) * 3;
+        for x_idx in 0..psi_width {
+            for y_idx in 0..psi_height {
                 // Sqrt improves low-intensity visibility in the rendered frames.
                 let intensity = (psi[(x_idx, y_idx)].norm_sqr() / max_intensity).clamp(0.0, 1.0).sqrt();
                 let color = color_from_map(intensity, color_map);
-                rgb[idx] = color[0];
-                rgb[idx + 1] = color[1];
-                rgb[idx + 2] = color[2];
+                for dx in 0..pixel_size {
+                    for dy in 0..pixel_size {
+                        let pixel_x = x_idx * pixel_size + dx;
+                        let pixel_y = (psi_height - 1 - y_idx) * pixel_size + dy;
+                        let idx = (pixel_y * img_width + pixel_x) * 3;
+                        rgb[idx] = color[0];
+                        rgb[idx + 1] = color[1];
+                        rgb[idx + 2] = color[2];
+                    }
+                }
             }
         }
         let progress_bar_length = img_width * (frame_idx + 1) / psi_frames.len();
