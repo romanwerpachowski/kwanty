@@ -9,27 +9,41 @@ use std::process::{Command, Stdio};
 
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
+/// Color palette used to map normalized wavefunction intensity to RGB.
 pub enum ColorMap {
+    /// Blue-green-yellow palette inspired by Viridis.
     Viridis,
+    /// Black-purple-orange-yellow palette inspired by Magma.
     Magma,
+    /// High-contrast blue-green-orange-red palette inspired by Turbo.
     Turbo,
+    /// Maps intensity directly to grayscale.
     Grayscale,
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Options shared by all movie output formats.
 pub struct MovieOptions {
+    /// Delay between frames, in centiseconds.
     pub frame_delay_cs: u16,
+    /// Color map used to render wavefunction intensity.
     pub color_map: ColorMap,
+    /// Number of output pixels used for each wavefunction sample.
     pub pixel_size: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Output container used for the rendered movie.
 pub enum MovieFormat {
+    /// Animated GIF
     Gif,
+    /// H.264 MP4 
     Mp4,
 }
 
+/// Writes rendered RGB frames to a movie container.
 pub trait MovieWriter {
+    /// Writes frames with the given dimensions and playback delay.
     fn write(
         &self,
         path: &Path,
@@ -40,9 +54,13 @@ pub trait MovieWriter {
     ) -> Result<(), Box<dyn Error>>;
 }
 
+/// GIF implementation of [`MovieWriter`].
 pub struct GifMovieWriter;
+
+/// FFmpeg-backed MP4 implementation of [`MovieWriter`].
 pub struct Mp4MovieWriter;
 
+/// Interpolates an RGB color between the nearest color stops.
 fn gradient_color(t: f64, stops: &[(f64, [u8; 3])]) -> [u8; 3] {
     if stops.is_empty() {
         return [0, 0, 0];
@@ -68,6 +86,7 @@ fn gradient_color(t: f64, stops: &[(f64, [u8; 3])]) -> [u8; 3] {
     stops[stops.len() - 1].1
 }
 
+/// Converts normalized intensity into an RGB color using the selected palette.
 fn color_from_map(t: f64, color_map: ColorMap) -> [u8; 3] {
     match color_map {
         ColorMap::Viridis => gradient_color(
@@ -107,6 +126,10 @@ fn color_from_map(t: f64, color_map: ColorMap) -> [u8; 3] {
     }
 }
 
+/// Validates wavefunction frames and renders them into shared RGB bitmaps.
+///
+/// The final row of every bitmap is reserved for a white progress bar. The
+/// same rendered bitmaps are passed to both the GIF and MP4 writers.
 fn render_rgb_frames(
     psi_frames: &[Array2<Complex<f64>>],
     options: MovieOptions,
@@ -185,6 +208,7 @@ fn render_rgb_frames(
 }
 
 impl MovieWriter for GifMovieWriter {
+    /// Encodes RGB frames as an infinitely looping animated GIF.
     fn write(
         &self,
         path: &Path,
@@ -213,6 +237,10 @@ impl MovieWriter for GifMovieWriter {
 }
 
 impl MovieWriter for Mp4MovieWriter {
+    /// Streams RGB frames to FFmpeg and encodes them as H.264 MP4.
+    ///
+    /// The executable is read from the `FFMPEG` environment variable, or
+    /// defaults to `ffmpeg` resolved through the process `PATH`.
     fn write(
         &self,
         path: &Path,
@@ -269,6 +297,7 @@ impl MovieWriter for Mp4MovieWriter {
     }
 }
 
+/// Renders wavefunction frames and writes them in the selected movie format.
 pub fn save_psi_frames_as_movie<P: AsRef<Path>>(
     path: P,
     psi_frames: &[Array2<Complex<f64>>],
@@ -294,6 +323,7 @@ pub fn save_psi_frames_as_movie<P: AsRef<Path>>(
     }
 }
 
+/// Compatibility wrapper that writes wavefunction frames as a GIF.
 pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     path: P,
     psi_frames: &[Array2<Complex<f64>>],
