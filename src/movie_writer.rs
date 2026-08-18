@@ -31,6 +31,8 @@ pub struct MovieOptions {
     pub color_map: ColorMap,
     /// Number of output pixels used for each wavefunction sample.
     pub pixel_size: usize,
+    /// Whether to use the square root of the intensity for color mapping.
+    pub use_sqrt_intensity: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -169,6 +171,12 @@ fn render_rgb_frames(
         .and_then(|value| value.checked_add(1))
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "movie height is too large"))?;
 
+    let intensity_transform = if options.use_sqrt_intensity {
+        |x: f64| x.sqrt()
+    } else {
+        |x: f64| x
+    };
+
     let mut max_intensity = psi_frames
         .iter()
         .flat_map(|frame| frame.iter())
@@ -183,9 +191,8 @@ fn render_rgb_frames(
         let mut rgb = vec![0_u8; width * height * 3];
         for x_idx in 0..psi_width {
             for y_idx in 0..psi_height {
-                let intensity = (psi[(x_idx, y_idx)].norm_sqr() / max_intensity)
-                    .clamp(0.0, 1.0)
-                    .sqrt();
+                let intensity = intensity_transform((psi[(x_idx, y_idx)].norm_sqr() / max_intensity)
+                    .clamp(0.0, 1.0));
                 let color = color_from_map(intensity, options.color_map);
                 for dx in 0..options.pixel_size {
                     for dy in 0..options.pixel_size {
@@ -353,6 +360,7 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
             frame_delay_cs,
             color_map,
             pixel_size,
+            use_sqrt_intensity: true,
         },
         MovieFormat::Gif,
     )
@@ -362,11 +370,12 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
 mod tests {
     use super::*;
 
-    fn grayscale_options(pixel_size: usize) -> MovieOptions {
+    fn grayscale_options(pixel_size: usize, use_sqrt_intensity: bool) -> MovieOptions {
         MovieOptions {
             frame_delay_cs: 1,
             color_map: ColorMap::Grayscale,
             pixel_size,
+            use_sqrt_intensity,
         }
     }
 
@@ -397,11 +406,11 @@ mod tests {
     fn render_rgb_frames_rejects_invalid_input() {
         let frame = Array2::from_elem((2, 2), Complex::new(1.0, 0.0));
 
-        let empty_error = render_rgb_frames(&[], grayscale_options(1)).unwrap_err();
+        let empty_error = render_rgb_frames(&[], grayscale_options(1, true)).unwrap_err();
         assert_eq!(empty_error.to_string(), "psi_frames is empty");
 
         let zero_pixel_error =
-            render_rgb_frames(&[frame.clone()], grayscale_options(0)).unwrap_err();
+            render_rgb_frames(&[frame.clone()], grayscale_options(0, true)).unwrap_err();
         assert_eq!(
             zero_pixel_error.to_string(),
             "pixel_size must be greater than 0"
@@ -409,7 +418,7 @@ mod tests {
 
         let mismatched_frame = Array2::from_elem((1, 2), Complex::new(1.0, 0.0));
         let shape_error =
-            render_rgb_frames(&[frame, mismatched_frame], grayscale_options(1)).unwrap_err();
+            render_rgb_frames(&[frame, mismatched_frame], grayscale_options(1, true)).unwrap_err();
         assert_eq!(
             shape_error.to_string(),
             "all psi frames must have the same shape"
@@ -429,13 +438,35 @@ mod tests {
         )
         .unwrap();
 
-        let (width, height, frames) = render_rgb_frames(&[frame], grayscale_options(2)).unwrap();
+        let (width, height, frames) = render_rgb_frames(&[frame], grayscale_options(2, true)).unwrap();
 
         assert_eq!((width, height), (4, 5));
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].len(), width * height * 3);
         assert_eq!(rgb_at(&frames[0], width, 0, 2), [255, 255, 255]);
         assert_eq!(rgb_at(&frames[0], width, 2, 0), [64, 64, 64]);
+    }
+
+    #[test]
+    fn render_rgb_frames_scales_and_orients_wavefunction_pixels_without_sqrt() {
+        let frame = Array2::from_shape_vec(
+            (2, 2),
+            vec![
+                Complex::new(1.0, 0.0),
+                Complex::new(0.0, 0.0),
+                Complex::new(0.0, 0.0),
+                Complex::new(0.25, 0.0),
+            ],
+        )
+        .unwrap();
+
+        let (width, height, frames) = render_rgb_frames(&[frame], grayscale_options(2, false)).unwrap();
+
+        assert_eq!((width, height), (4, 5));
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].len(), width * height * 3);
+        assert_eq!(rgb_at(&frames[0], width, 0, 2), [255, 255, 255]);
+        assert_eq!(rgb_at(&frames[0], width, 2, 0), [16, 16, 16]);
     }
 
     #[test]
@@ -446,7 +477,7 @@ mod tests {
         ];
 
         let (width, height, rendered_frames) =
-            render_rgb_frames(&frames, grayscale_options(1)).unwrap();
+            render_rgb_frames(&frames, grayscale_options(1, true)).unwrap();
 
         assert_eq!((width, height), (2, 2));
         assert_eq!(

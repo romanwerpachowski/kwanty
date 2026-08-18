@@ -23,9 +23,10 @@ pub fn sinai_billiard_2d(x_min: f64, x_max: f64, y_min: f64, y_max: f64, radius:
     let center_x = (x_min + x_max) / 2.0;
     let center_y = (y_min + y_max) / 2.0;
     let bignum = 1e6; // A large number to represent the "walls" of the well and the circular obstacle
+    let radius_squared = radius.powi(2);
     move |x, y| {
         if x >= x_min && x <= x_max && y >= y_min && y <= y_max {
-            if (x - center_x).powi(2) + (y - center_y).powi(2) <= radius.powi(2) {
+            if (x - center_x).powi(2) + (y - center_y).powi(2) <= radius_squared {
                 bignum // A large number to represent the "walls" of the circular obstacle
             } else {
                 0.0

@@ -158,16 +158,59 @@ fn rectangular_well() -> (
     (split_operator_cfg, initial_wave_function, n_steps)
 }
 
+fn sinai_billiard() -> (
+    split_operator_2d::SplitOperator2DConfig,
+    impl Fn(f64, f64) -> Complex<f64>,
+    usize,
+) {
+    let n_x = 256;
+    let n_y = 256;
+    let x0 = 0.0;
+    let y0 = 4.0;
+    let sigma_x = 0.2;
+    let sigma_y = 0.2;
+    let k_x = 0.5;
+    let k_y = -1.0;
+    let dt = 0.01;
+    let n_steps = 1000;
+    let min_x = -5.0;
+    let min_y = -5.0;
+    let width_x = 10.0;
+    let width_y = 10.0;
+    let wall_thickness = 0.25;
+    let radius = 3.0;
+    let potential = Arc::new(potentials_2d::sinai_billiard_2d(min_x + wall_thickness, min_x + width_x - wall_thickness, min_y + wall_thickness, min_y + width_y - wall_thickness, radius));
+    let dx = width_x / n_x as f64;
+    let dy = width_y / n_y as f64;
+    let mass = 1.0;
+    let hbar = 1.0;
+    let split_operator_cfg = split_operator_2d::SplitOperator2DConfig {
+        dt,
+        dx,
+        dy,
+        x_min: min_x,
+        y_min: min_y,
+        n_x,
+        n_y,
+        mass,
+        hbar,
+        potential,
+    };
+    let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
+    (split_operator_cfg, initial_wave_function, n_steps)
+}
+
 fn main() {
-    let (split_operator_cfg, initial_wave_function, n_steps) = rectangular_well();
+    let (split_operator_cfg, initial_wave_function, n_steps) = sinai_billiard();
     let psi_frames = simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
     movie_writer::save_psi_frames_as_movie(
-        "psi_evolution",
+        "sinai_billiard",
         &psi_frames,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
             color_map: movie_writer::ColorMap::Viridis,
             pixel_size: 5,
+            use_sqrt_intensity: true,
         },
         movie_writer::MovieFormat::Mp4,
     )
