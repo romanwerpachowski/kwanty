@@ -4,9 +4,19 @@ mod split_operator_2d;
 mod utils;
 mod wave_functions;
 
+use clap::Parser;
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
 use std::sync::Arc;
+
+/// Define command-line arguments using clap
+#[derive(Parser)]
+struct Cli {
+    /// Color map name ("viridis", "magma", "turbo", "grayscale")
+    color_map: String,
+    /// Number of time steps
+    n_steps: usize,
+}
 
 fn average_position_and_spread(
     psi: &Array2<Complex<f64>>,
@@ -84,7 +94,6 @@ where
 fn rotating_packet() -> (
     split_operator_2d::SplitOperator2DConfig,
     impl Fn(f64, f64) -> Complex<f64>,
-    usize,
 ) {
     let n_x = 256;
     let n_y = 256;
@@ -95,7 +104,6 @@ fn rotating_packet() -> (
     let k_x = 10.0;
     let k_y = 0.0;
     let dt = 0.01;
-    let n_steps = 500;
     let omega_x = 5.0;
     let omega_y = 5.0;
     let potential = Arc::new(potentials_2d::harmonic_2d(omega_x, omega_y));
@@ -120,13 +128,12 @@ fn rotating_packet() -> (
         potential,
     };
     let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
-    (split_operator_cfg, initial_wave_function, n_steps)
+    (split_operator_cfg, initial_wave_function)
 }
 
 fn rectangular_well() -> (
     split_operator_2d::SplitOperator2DConfig,
     impl Fn(f64, f64) -> Complex<f64>,
-    usize,
 ) {
     let n_x = 256;
     let n_y = 256;
@@ -137,7 +144,6 @@ fn rectangular_well() -> (
     let k_x = 3.0;
     let k_y = 1.0;
     let dt = 0.01;
-    let n_steps = 1000;
     let min_x = -5.0;
     let min_y = -5.0;
     let width_x = 10.0;
@@ -166,13 +172,12 @@ fn rectangular_well() -> (
         potential,
     };
     let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
-    (split_operator_cfg, initial_wave_function, n_steps)
+    (split_operator_cfg, initial_wave_function)
 }
 
 fn sinai_billiard() -> (
     split_operator_2d::SplitOperator2DConfig,
     impl Fn(f64, f64) -> Complex<f64>,
-    usize,
 ) {
     let n_x = 256;
     let n_y = 256;
@@ -183,7 +188,6 @@ fn sinai_billiard() -> (
     let k_x = 2.5;
     let k_y = -1.0;
     let dt = 0.01;
-    let n_steps = 1000;
     let min_x = -5.0;
     let min_y = -5.0;
     let width_x = 10.0;
@@ -214,19 +218,31 @@ fn sinai_billiard() -> (
         potential,
     };
     let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
-    (split_operator_cfg, initial_wave_function, n_steps)
+    (split_operator_cfg, initial_wave_function)
 }
 
 fn main() {
-    let (split_operator_cfg, initial_wave_function, n_steps) = sinai_billiard();
+    let (split_operator_cfg, initial_wave_function) = sinai_billiard();
+    let args = Cli::parse();
+    println!("Using color map: {}", args.color_map);
+    let color_map = match args.color_map.to_lowercase().as_str() {
+        "viridis" => movie_writer::ColorMap::Viridis,
+        "magma" => movie_writer::ColorMap::Magma,
+        "turbo" => movie_writer::ColorMap::Turbo,
+        "grayscale" => movie_writer::ColorMap::Grayscale,
+        _ => {
+            eprintln!("Unknown color map: {}. Using default (viridis).", args.color_map);
+            movie_writer::ColorMap::Viridis
+        }
+    };
     let psi_frames =
-        simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
+        simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);    
     movie_writer::save_psi_frames_as_movie(
         "sinai_billiard",
         &psi_frames,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
-            color_map: movie_writer::ColorMap::Turbo,
+            color_map: color_map,
             pixel_size: 5,
             use_sqrt_intensity: false,
         },
