@@ -177,17 +177,18 @@ fn render_rgb_frames(
         |x: f64| x
     };
 
-    let mut max_intensity = psi_frames
-        .iter()
-        .flat_map(|frame| frame.iter())
-        .map(|value| value.norm_sqr())
-        .fold(0.0_f64, f64::max);
-    if max_intensity <= f64::EPSILON {
-        max_intensity = 1.0;
-    }
+    
 
     let mut rgb_frames = Vec::with_capacity(psi_frames.len());
     for (frame_idx, psi) in psi_frames.iter().enumerate() {
+
+        let mut max_intensity = psi.iter()
+                .map(|value| value.norm_sqr())
+                .fold(0.0_f64, f64::max);
+        if max_intensity <= f64::EPSILON {
+            max_intensity = 1.0;
+        }
+
         let mut rgb = vec![0_u8; width * height * 3];
         for x_idx in 0..psi_width {
             for y_idx in 0..psi_height {
