@@ -13,15 +13,22 @@ pub fn print_matrix_2dp(name: &str, mat: &Array2<Complex<f64>>) {
     println!();
 }
 
-
 #[cfg(test)]
 pub mod tests {
     use approx::assert_abs_diff_eq;
 
-    pub fn integrate_2d<F>(f: &F, x_min: f64, x_max: f64, y_min: f64, y_max: f64, nx: usize, ny: usize) -> f64
-where
-    F: Fn(f64, f64) -> f64,
-    // Simple 2D integral. Used for testing purposes. Not optimized for performance or accuracy.
+    pub fn integrate_2d<F>(
+        f: &F,
+        x_min: f64,
+        x_max: f64,
+        y_min: f64,
+        y_max: f64,
+        nx: usize,
+        ny: usize,
+    ) -> f64
+    where
+        F: Fn(f64, f64) -> f64,
+        // Simple 2D integral. Used for testing purposes. Not optimized for performance or accuracy.
     {
         let dx = (x_max - x_min) / nx as f64;
         let dy = (y_max - y_min) / ny as f64;
@@ -47,4 +54,3 @@ where
         assert_abs_diff_eq!(result, 24.0, epsilon = 1e-12);
     }
 }
-

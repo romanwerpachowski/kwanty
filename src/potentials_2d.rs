@@ -3,7 +3,12 @@ pub fn harmonic_2d(omega_x: f64, omega_y: f64) -> impl Fn(f64, f64) -> f64 {
     move |x, y| (omega_x * x).powi(2) / 2.0 + (omega_y * y).powi(2) / 2.0
 }
 
-pub fn rectangular_well_2d(x_min: f64, x_max: f64, y_min: f64, y_max: f64) -> impl Fn(f64, f64) -> f64 {
+pub fn rectangular_well_2d(
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+) -> impl Fn(f64, f64) -> f64 {
     // Rectangular well potential in 2D: V(x, y) = 0 inside the well, VERY_BIG_NUMBER outside
     move |x, y| {
         if x >= x_min && x <= x_max && y >= y_min && y <= y_max {
@@ -14,7 +19,13 @@ pub fn rectangular_well_2d(x_min: f64, x_max: f64, y_min: f64, y_max: f64) -> im
     }
 }
 
-pub fn sinai_billiard_2d(x_min: f64, x_max: f64, y_min: f64, y_max: f64, radius: f64) -> impl Fn(f64, f64) -> f64 {
+pub fn sinai_billiard_2d(
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+    radius: f64,
+) -> impl Fn(f64, f64) -> f64 {
     // 1. Rectangular well potential in 2D: V(x, y) = 0 inside the well, VERY_BIG_NUMBER outside
     // 2. Circular obstacle in the center of the well: V(x, y) = VERY_BIG_NUMBER inside the circle
     if (x_max - x_min).abs() < 1.99 * radius || (y_max - y_min).abs() < 1.99 * radius {

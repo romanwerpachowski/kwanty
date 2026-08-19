@@ -1,14 +1,18 @@
-mod split_operator_2d;
-mod wave_functions;
-mod utils;
 mod movie_writer;
 mod potentials_2d;
+mod split_operator_2d;
+mod utils;
+mod wave_functions;
 
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
 use std::sync::Arc;
 
-fn average_position_and_spread(psi: &Array2<Complex<f64>>, x: &Array1<f64>, y: &Array1<f64>) -> ((f64, f64), (f64, f64)) {
+fn average_position_and_spread(
+    psi: &Array2<Complex<f64>>,
+    x: &Array1<f64>,
+    y: &Array1<f64>,
+) -> ((f64, f64), (f64, f64)) {
     let mut total_weight = 0.0;
     let mut weighted_x_sum = 0.0;
     let mut weighted_y_sum = 0.0;
@@ -59,7 +63,8 @@ where
     });
     let mut psi_frames = Vec::with_capacity(n_steps + 1);
     psi_frames.push(psi.clone());
-    let (initial_avg_pos, initial_spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
+    let (initial_avg_pos, initial_spread) =
+        average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
     let mut avg_positions = Vec::with_capacity(n_steps + 1);
     avg_positions.push(initial_avg_pos);
     let mut spreads = Vec::with_capacity(n_steps + 1);
@@ -68,7 +73,8 @@ where
         println!("Step {t}");
         split_operator.step(&mut psi, &mut split_operator_workspace);
         psi_frames.push(psi.clone());
-        let (avg_pos, spread) = average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
+        let (avg_pos, spread) =
+            average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
         avg_positions.push(avg_pos);
         spreads.push(spread);
     }
@@ -137,7 +143,12 @@ fn rectangular_well() -> (
     let width_x = 10.0;
     let width_y = 10.0;
     let wall_thickness = 0.25;
-    let potential = Arc::new(potentials_2d::rectangular_well_2d(min_x + wall_thickness, min_x + width_x - wall_thickness, min_y + wall_thickness, min_y + width_y - wall_thickness));
+    let potential = Arc::new(potentials_2d::rectangular_well_2d(
+        min_x + wall_thickness,
+        min_x + width_x - wall_thickness,
+        min_y + wall_thickness,
+        min_y + width_y - wall_thickness,
+    ));
     let dx = width_x / n_x as f64;
     let dy = width_y / n_y as f64;
     let mass = 1.0;
@@ -179,7 +190,13 @@ fn sinai_billiard() -> (
     let width_y = 10.0;
     let wall_thickness = 0.25;
     let radius = 3.0;
-    let potential = Arc::new(potentials_2d::sinai_billiard_2d(min_x + wall_thickness, min_x + width_x - wall_thickness, min_y + wall_thickness, min_y + width_y - wall_thickness, radius));
+    let potential = Arc::new(potentials_2d::sinai_billiard_2d(
+        min_x + wall_thickness,
+        min_x + width_x - wall_thickness,
+        min_y + wall_thickness,
+        min_y + width_y - wall_thickness,
+        radius,
+    ));
     let dx = width_x / n_x as f64;
     let dy = width_y / n_y as f64;
     let mass = 1.0;
@@ -202,7 +219,8 @@ fn sinai_billiard() -> (
 
 fn main() {
     let (split_operator_cfg, initial_wave_function, n_steps) = sinai_billiard();
-    let psi_frames = simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
+    let psi_frames =
+        simulate_and_collect_frames(split_operator_cfg, initial_wave_function, n_steps);
     movie_writer::save_psi_frames_as_movie(
         "sinai_billiard",
         &psi_frames,
@@ -214,5 +232,5 @@ fn main() {
         },
         movie_writer::MovieFormat::Mp4,
     )
-        .expect("failed to write movie");
+    .expect("failed to write movie");
 }

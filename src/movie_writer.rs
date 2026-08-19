@@ -177,23 +177,24 @@ fn render_rgb_frames(
         |x: f64| x
     };
 
-    
-
     let mut rgb_frames = Vec::with_capacity(psi_frames.len());
     for (frame_idx, psi) in psi_frames.iter().enumerate() {
-
-        let mut max_intensity = psi.iter()
-                .map(|value| value.norm_sqr())
-                .fold(0.0_f64, f64::max);
-        if max_intensity <= f64::EPSILON {
-            max_intensity = 1.0;
-        }
+        let max_intensity = psi
+            .iter()
+            .map(|value| value.norm_sqr())
+            .fold(0.0_f64, f64::max);
+        let max_intensity = if max_intensity <= f64::EPSILON {
+            1.0
+        } else {
+            max_intensity
+        };
 
         let mut rgb = vec![0_u8; width * height * 3];
         for x_idx in 0..psi_width {
             for y_idx in 0..psi_height {
-                let intensity = intensity_transform((psi[(x_idx, y_idx)].norm_sqr() / max_intensity)
-                    .clamp(0.0, 1.0));
+                let intensity = intensity_transform(
+                    (psi[(x_idx, y_idx)].norm_sqr() / max_intensity).clamp(0.0, 1.0),
+                );
                 let color = color_from_map(intensity, options.color_map);
                 for dx in 0..options.pixel_size {
                     for dy in 0..options.pixel_size {
@@ -439,7 +440,8 @@ mod tests {
         )
         .unwrap();
 
-        let (width, height, frames) = render_rgb_frames(&[frame], grayscale_options(2, true)).unwrap();
+        let (width, height, frames) =
+            render_rgb_frames(&[frame], grayscale_options(2, true)).unwrap();
 
         assert_eq!((width, height), (4, 5));
         assert_eq!(frames.len(), 1);
@@ -461,7 +463,8 @@ mod tests {
         )
         .unwrap();
 
-        let (width, height, frames) = render_rgb_frames(&[frame], grayscale_options(2, false)).unwrap();
+        let (width, height, frames) =
+            render_rgb_frames(&[frame], grayscale_options(2, false)).unwrap();
 
         assert_eq!((width, height), (4, 5));
         assert_eq!(frames.len(), 1);
