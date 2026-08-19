@@ -176,11 +176,11 @@ fn sinai_billiard() -> (
 ) {
     let n_x = 256;
     let n_y = 256;
-    let x0 = 0.0;
+    let x0 = -1.0;
     let y0 = 4.0;
     let sigma_x = 0.2;
     let sigma_y = 0.2;
-    let k_x = 0.5;
+    let k_x = 2.5;
     let k_y = -1.0;
     let dt = 0.01;
     let n_steps = 1000;
@@ -189,7 +189,7 @@ fn sinai_billiard() -> (
     let width_x = 10.0;
     let width_y = 10.0;
     let wall_thickness = 0.25;
-    let radius = 3.0;
+    let radius = 2.0;
     let potential = Arc::new(potentials_2d::sinai_billiard_2d(
         min_x + wall_thickness,
         min_x + width_x - wall_thickness,
@@ -226,9 +226,9 @@ fn main() {
         &psi_frames,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
-            color_map: movie_writer::ColorMap::Viridis,
+            color_map: movie_writer::ColorMap::Turbo,
             pixel_size: 5,
-            use_sqrt_intensity: true,
+            use_sqrt_intensity: false,
         },
         movie_writer::MovieFormat::Mp4,
     )
