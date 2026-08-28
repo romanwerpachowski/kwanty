@@ -1,17 +1,17 @@
+use crate::split_operator_shared::compute_momentum_grid;
 use ndarray::Array1;
 use num_complex::Complex;
 use rustfft::{Fft, FftPlanner, num_complex::Complex as RComplex};
 use std::sync::Arc;
-use crate::split_operator_shared::compute_momentum_grid;
 
 #[derive(Clone)]
 pub struct SplitOperator1DConfig {
-    pub dt: f64,                                 // Time step
-    pub dx: f64,                                 // Spatial step
-    pub x_min: f64,                              // Minimum x-coordinate
-    pub n_x: usize,                              // Number of grid points
-    pub mass: f64,                               // Particle mass
-    pub hbar: f64,                               // Reduced Planck's constant
+    pub dt: f64,                            // Time step
+    pub dx: f64,                            // Spatial step
+    pub x_min: f64,                         // Minimum x-coordinate
+    pub n_x: usize,                         // Number of grid points
+    pub mass: f64,                          // Particle mass
+    pub hbar: f64,                          // Reduced Planck's constant
     pub potential: Arc<dyn Fn(f64) -> f64>, // Potential function (to be defined later)
 }
 
@@ -33,11 +33,11 @@ impl Default for SplitOperator1DConfig {
 /// Minimal split-operator state holder.
 pub struct SplitOperator1D {
     pub cfg: SplitOperator1DConfig,
-    pub x: Array1<f64>,           // Spatial grid
-    pub kx: Array1<f64>,          // Momentum space grid
-    fft: Arc<dyn Fft<f64>>,      // FFT plan
-    ifft: Arc<dyn Fft<f64>>,     // inverse FFT plan
-    update_rate: Complex<f64>,   // equal to - dt * i / hbar
+    pub x: Array1<f64>,        // Spatial grid
+    pub kx: Array1<f64>,       // Momentum space grid
+    fft: Arc<dyn Fft<f64>>,    // FFT plan
+    ifft: Arc<dyn Fft<f64>>,   // inverse FFT plan
+    update_rate: Complex<f64>, // equal to - dt * i / hbar
 }
 
 pub struct SplitOperator1DWorkspace {
@@ -83,7 +83,7 @@ impl SplitOperator1D {
         for i in 0..self.cfg.n_x {
             let c = workspace.buf[i];
             psi[i] = Complex::new(c.re, c.im);
-        }        
+        }
     }
 
     fn ifft1d_inplace(

@@ -1,8 +1,8 @@
+use crate::split_operator_shared::compute_momentum_grid;
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
 use rustfft::{Fft, FftPlanner, num_complex::Complex as RComplex};
 use std::sync::Arc;
-use crate::split_operator_shared::compute_momentum_grid;
 
 #[derive(Clone)]
 pub struct SplitOperator2DConfig {

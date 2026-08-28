@@ -1,4 +1,5 @@
 mod movie_writer;
+mod potentials_1d;
 mod potentials_2d;
 mod split_operator_1d;
 mod split_operator_2d;
@@ -135,8 +136,9 @@ fn harmonic_well() -> (
         hbar,
         potential,
     };
-    let initial_wave_function =
-        Box::new(wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y));
+    let initial_wave_function = Box::new(wave_functions::gaussian_2d(
+        x0, y0, sigma_x, sigma_y, k_x, k_y,
+    ));
     (split_operator_cfg, initial_wave_function)
 }
 
@@ -180,8 +182,9 @@ fn infinite_rectangular_well() -> (
         hbar,
         potential,
     };
-    let initial_wave_function =
-        Box::new(wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y));
+    let initial_wave_function = Box::new(wave_functions::gaussian_2d(
+        x0, y0, sigma_x, sigma_y, k_x, k_y,
+    ));
     (split_operator_cfg, initial_wave_function)
 }
 
@@ -227,8 +230,9 @@ fn sinai_billiard() -> (
         hbar,
         potential,
     };
-    let initial_wave_function =
-        Box::new(wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y));
+    let initial_wave_function = Box::new(wave_functions::gaussian_2d(
+        x0, y0, sigma_x, sigma_y, k_x, k_y,
+    ));
     (split_operator_cfg, initial_wave_function)
 }
 
