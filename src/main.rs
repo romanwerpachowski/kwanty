@@ -12,11 +12,17 @@ use std::sync::Arc;
 /// Define command-line arguments using clap
 #[derive(Parser)]
 struct Cli {
+    /// Experiment name (used for output file naming)
+    experiment: String,
     /// Color map name ("viridis", "magma", "turbo", "grayscale")
+    #[arg(short, long, default_value_t = String::from("viridis"))]
     color_map: String,
     /// Number of time steps
+    #[arg(short, long, default_value_t = 1000)]
     n_steps: usize,
 }
+
+type InitialWaveFunction = Box<dyn Fn(f64, f64) -> Complex<f64>>;
 
 fn average_position_and_spread(
     psi: &Array2<Complex<f64>>,
@@ -91,9 +97,9 @@ where
     psi_frames
 }
 
-fn rotating_packet() -> (
+fn harmonic_well() -> (
     split_operator_2d::SplitOperator2DConfig,
-    impl Fn(f64, f64) -> Complex<f64>,
+    InitialWaveFunction,
 ) {
     let n_x = 256;
     let n_y = 256;
@@ -127,13 +133,14 @@ fn rotating_packet() -> (
         hbar,
         potential,
     };
-    let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
+    let initial_wave_function =
+        Box::new(wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y));
     (split_operator_cfg, initial_wave_function)
 }
 
-fn rectangular_well() -> (
+fn infinite_rectangular_well() -> (
     split_operator_2d::SplitOperator2DConfig,
-    impl Fn(f64, f64) -> Complex<f64>,
+    InitialWaveFunction,
 ) {
     let n_x = 256;
     let n_y = 256;
@@ -171,13 +178,14 @@ fn rectangular_well() -> (
         hbar,
         potential,
     };
-    let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
+    let initial_wave_function =
+        Box::new(wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y));
     (split_operator_cfg, initial_wave_function)
 }
 
 fn sinai_billiard() -> (
     split_operator_2d::SplitOperator2DConfig,
-    impl Fn(f64, f64) -> Complex<f64>,
+    InitialWaveFunction,
 ) {
     let n_x = 256;
     let n_y = 256;
@@ -217,26 +225,39 @@ fn sinai_billiard() -> (
         hbar,
         potential,
     };
-    let initial_wave_function = wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y);
+    let initial_wave_function =
+        Box::new(wave_functions::gaussian_2d(x0, y0, sigma_x, sigma_y, k_x, k_y));
     (split_operator_cfg, initial_wave_function)
 }
 
 fn main() {
-    let (split_operator_cfg, initial_wave_function) = sinai_billiard();
     let args = Cli::parse();
-    println!("Using color map: {}", args.color_map);
+
+    let (split_operator_cfg, initial_wave_function) = match args.experiment.to_lowercase().as_str()
+    {
+        "harmonic_well" => harmonic_well(),
+        "infinite_rectangular_well" => infinite_rectangular_well(),
+        "sinai_billiard" => sinai_billiard(),
+        _ => {
+            panic!("Unknown experiment: {}", args.experiment);
+        }
+    };
+
     let color_map = match args.color_map.to_lowercase().as_str() {
         "viridis" => movie_writer::ColorMap::Viridis,
         "magma" => movie_writer::ColorMap::Magma,
         "turbo" => movie_writer::ColorMap::Turbo,
         "grayscale" => movie_writer::ColorMap::Grayscale,
         _ => {
-            eprintln!("Unknown color map: {}. Using default (viridis).", args.color_map);
+            eprintln!(
+                "Unknown color map: {}. Using default (viridis).",
+                args.color_map
+            );
             movie_writer::ColorMap::Viridis
         }
     };
     let psi_frames =
-        simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);    
+        simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);
     movie_writer::save_psi_frames_as_movie(
         "sinai_billiard",
         &psi_frames,
