@@ -2,6 +2,7 @@ use ndarray::{Array1, Array2};
 use num_complex::Complex;
 use rustfft::{Fft, FftPlanner, num_complex::Complex as RComplex};
 use std::sync::Arc;
+use crate::split_operator_shared::compute_momentum_grid;
 
 #[derive(Clone)]
 pub struct SplitOperator2DConfig {
@@ -52,19 +53,6 @@ pub struct SplitOperator2D {
 pub struct SplitOperator2DWorkspace {
     row_buf: Vec<RComplex<f64>>, // Buffer for FFT along rows
     col_buf: Vec<RComplex<f64>>, // Buffer for FFT along columns
-}
-
-fn compute_momentum_grid(n: usize, dk: f64) -> Array1<f64> {
-    let mut k = Array1::<f64>::zeros(n);
-    let half_n = n / 2;
-    for i in 0..n {
-        if i <= half_n {
-            k[i] = i as f64 * dk;
-        } else {
-            k[i] = (i as f64 - n as f64) * dk;
-        }
-    }
-    k
 }
 
 impl SplitOperator2D {

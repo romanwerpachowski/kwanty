@@ -1,6 +1,8 @@
 mod movie_writer;
 mod potentials_2d;
+mod split_operator_1d;
 mod split_operator_2d;
+mod split_operator_shared;
 mod utils;
 mod wave_functions;
 
