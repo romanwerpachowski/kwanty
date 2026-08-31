@@ -30,11 +30,14 @@ struct Cli {
     /// Experiment name (used for output file naming)
     experiment: Experiment,
     /// Color map to use
-    #[arg(short, long, default_value_t = movie_writer::ColorMap::Viridis)]
+    #[arg(short, long, default_value = "viridis")]
     color_map: movie_writer::ColorMap,
     /// Number of time steps
     #[arg(short, long, default_value_t = 1000)]
     n_steps: usize,
+    /// Movie flow axis
+    #[arg(short, long, default_value = "t")]
+    movie_flow_axis: movie_writer::MovieFlowAxis,
 }
 
 type InitialWaveFunction = Box<dyn Fn(f64, f64) -> Complex<f64>>;
@@ -266,14 +269,14 @@ fn main() {
     let psi_frames_vec =
         simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);
     movie_writer::save_psi_frames_as_movie(
-        args.experiment.to_string().as_str(),
+        format!("{experiment}_{flow_axis}", experiment=args.experiment.to_string(), flow_axis=args.movie_flow_axis.to_string()),
         &psi_frames_vec,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
             color_map: args.color_map,
             pixel_size: 5,
             use_sqrt_intensity: false,
-            movie_flow_axis: movie_writer::MovieFlowAxis::T,
+            movie_flow_axis: args.movie_flow_axis,
         },
         movie_writer::MovieFormat::Mp4,
     )
