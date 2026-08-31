@@ -201,7 +201,7 @@ fn render_rgb_frames(
                 }
             }
         }
-        let progress_bar_length = width * (frame_idx + 1) / psi_frames.len();
+        let progress_bar_length = width * (frame_idx + 1) / num_frames;
         for pixel_x in 0..progress_bar_length {
             let index = ((height - 1) * width + pixel_x) * 3;
             rgb[index..index + 3].copy_from_slice(&[255, 255, 255]);
