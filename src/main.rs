@@ -8,7 +8,7 @@ mod utils;
 mod wave_functions;
 
 use clap::Parser;
-use ndarray::{Array1, Array2};
+use ndarray::{Array1, Array2, Array3};
 use num_complex::Complex;
 use std::sync::Arc;
 
@@ -69,7 +69,7 @@ fn simulate_and_collect_frames<F>(
     split_operator_cfg: split_operator_2d::SplitOperator2DConfig,
     initial_wave_function: F,
     n_steps: usize,
-) -> Vec<Array2<Complex<f64>>>
+) -> Array3<Complex<f64>>
 where
     F: Fn(f64, f64) -> Complex<f64>,
 {
@@ -80,8 +80,8 @@ where
     let mut psi = Array2::from_shape_fn((n_x, n_y), |(i, j)| {
         initial_wave_function(split_operator.x[i], split_operator.y[j])
     });
-    let mut psi_frames = Vec::with_capacity(n_steps + 1);
-    psi_frames.push(psi.clone());
+    let mut psi_frames_vec = Vec::with_capacity(n_steps + 1);
+    psi_frames_vec.push(psi.clone());
     let (initial_avg_pos, initial_spread) =
         average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
     let mut avg_positions = Vec::with_capacity(n_steps + 1);
@@ -91,11 +91,15 @@ where
     for t in 0..n_steps {
         println!("Step {t}");
         split_operator.step(&mut psi, &mut split_operator_workspace);
-        psi_frames.push(psi.clone());
+        psi_frames_vec.push(psi.clone());
         let (avg_pos, spread) =
             average_position_and_spread(&psi, &split_operator.x, &split_operator.y);
         avg_positions.push(avg_pos);
         spreads.push(spread);
+    }
+    let mut psi_frames = Array3::zeros((n_steps + 1, n_x, n_y));
+    for (i, frame) in psi_frames_vec.into_iter().enumerate() {
+        psi_frames.index_axis_mut(ndarray::Axis(0), i).assign(&frame);
     }
     psi_frames
 }
@@ -262,11 +266,11 @@ fn main() {
             movie_writer::ColorMap::Viridis
         }
     };
-    let psi_frames =
+    let psi_frames_vec =
         simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);
     movie_writer::save_psi_frames_as_movie(
         "sinai_billiard",
-        &psi_frames,
+        &psi_frames_vec,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
             color_map: color_map,

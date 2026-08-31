@@ -1,5 +1,5 @@
 use gif::{Encoder, Frame, Repeat};
-use ndarray::Array2;
+use ndarray::Array3;
 use num_complex::Complex;
 use std::error::Error;
 use std::fs::File;
@@ -133,8 +133,12 @@ fn color_from_map(t: f64, color_map: ColorMap) -> [u8; 3] {
 ///
 /// The final row of every bitmap is reserved for a white progress bar. The
 /// same rendered bitmaps are passed to both the GIF and MP4 writers.
+/// 
+/// Args:
+///     psi_frames: A 3D array of complex wavefunction values with shape (t, x, y).
+///     options: Options for rendering the movie.
 fn render_rgb_frames(
-    psi_frames: &[Array2<Complex<f64>>],
+    psi_frames: &Array3<Complex<f64>>,
     options: MovieOptions,
 ) -> Result<(usize, usize, Vec<Vec<u8>>), Box<dyn Error>> {
     if options.pixel_size == 0 {
@@ -148,19 +152,10 @@ fn render_rgb_frames(
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi_frames is empty").into());
     }
 
-    let psi_width = psi_frames[0].nrows();
-    let psi_height = psi_frames[0].ncols();
+    let (num_frames, psi_width, psi_height) = psi_frames.dim();
+
     if psi_width == 0 || psi_height == 0 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "psi frame has zero size").into());
-    }
-    for frame in psi_frames {
-        if frame.dim() != psi_frames[0].dim() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "all psi frames must have the same shape",
-            )
-            .into());
-        }
     }
 
     let width = psi_width
@@ -177,8 +172,8 @@ fn render_rgb_frames(
         |x: f64| x
     };
 
-    let mut rgb_frames = Vec::with_capacity(psi_frames.len());
-    for (frame_idx, psi) in psi_frames.iter().enumerate() {
+    let mut rgb_frames = Vec::with_capacity(num_frames);
+    for (frame_idx, psi) in psi_frames.outer_iter().enumerate() {
         let max_intensity = psi
             .iter()
             .map(|value| value.norm_sqr())
@@ -331,7 +326,7 @@ fn movie_path(path: &Path, format: MovieFormat) -> Result<PathBuf, io::Error> {
 /// Renders wavefunction frames and writes them in the selected movie format.
 pub fn save_psi_frames_as_movie<P: AsRef<Path>>(
     path: P,
-    psi_frames: &[Array2<Complex<f64>>],
+    psi_frames: &Array3<Complex<f64>>,
     options: MovieOptions,
     format: MovieFormat,
 ) -> Result<(), Box<dyn Error>> {
@@ -350,7 +345,7 @@ pub fn save_psi_frames_as_movie<P: AsRef<Path>>(
 /// Compatibility wrapper that writes wavefunction frames as a GIF.
 pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     path: P,
-    psi_frames: &[Array2<Complex<f64>>],
+    psi_frames: &Array3<Complex<f64>>,
     frame_delay_cs: u16,
     color_map: ColorMap,
     pixel_size: usize,
@@ -406,31 +401,23 @@ mod tests {
 
     #[test]
     fn render_rgb_frames_rejects_invalid_input() {
-        let frame = Array2::from_elem((2, 2), Complex::new(1.0, 0.0));
+        let frames = Array3::from_elem((1, 2, 2), Complex::new(1.0, 0.0));
 
-        let empty_error = render_rgb_frames(&[], grayscale_options(1, true)).unwrap_err();
+        let empty_error = render_rgb_frames(&Array3::<Complex<f64>>::zeros((0, 2, 2)), grayscale_options(1, true)).unwrap_err();
         assert_eq!(empty_error.to_string(), "psi_frames is empty");
 
         let zero_pixel_error =
-            render_rgb_frames(&[frame.clone()], grayscale_options(0, true)).unwrap_err();
+            render_rgb_frames(&frames, grayscale_options(0, true)).unwrap_err();
         assert_eq!(
             zero_pixel_error.to_string(),
             "pixel_size must be greater than 0"
-        );
-
-        let mismatched_frame = Array2::from_elem((1, 2), Complex::new(1.0, 0.0));
-        let shape_error =
-            render_rgb_frames(&[frame, mismatched_frame], grayscale_options(1, true)).unwrap_err();
-        assert_eq!(
-            shape_error.to_string(),
-            "all psi frames must have the same shape"
-        );
+        );        
     }
 
     #[test]
     fn render_rgb_frames_scales_and_orients_wavefunction_pixels() {
-        let frame = Array2::from_shape_vec(
-            (2, 2),
+        let frames = Array3::from_shape_vec(
+            (1, 2, 2),
             vec![
                 Complex::new(1.0, 0.0),
                 Complex::new(0.0, 0.0),
@@ -441,7 +428,7 @@ mod tests {
         .unwrap();
 
         let (width, height, frames) =
-            render_rgb_frames(&[frame], grayscale_options(2, true)).unwrap();
+            render_rgb_frames(&frames, grayscale_options(2, true)).unwrap();
 
         assert_eq!((width, height), (4, 5));
         assert_eq!(frames.len(), 1);
@@ -452,8 +439,8 @@ mod tests {
 
     #[test]
     fn render_rgb_frames_scales_and_orients_wavefunction_pixels_without_sqrt() {
-        let frame = Array2::from_shape_vec(
-            (2, 2),
+        let frames = Array3::from_shape_vec(
+            (1, 2, 2),
             vec![
                 Complex::new(1.0, 0.0),
                 Complex::new(0.0, 0.0),
@@ -462,9 +449,8 @@ mod tests {
             ],
         )
         .unwrap();
-
         let (width, height, frames) =
-            render_rgb_frames(&[frame], grayscale_options(2, false)).unwrap();
+            render_rgb_frames(&frames, grayscale_options(2, false)).unwrap();
 
         assert_eq!((width, height), (4, 5));
         assert_eq!(frames.len(), 1);
@@ -475,13 +461,12 @@ mod tests {
 
     #[test]
     fn render_rgb_frames_draws_progress_bar_per_frame() {
-        let frames = vec![
-            Array2::from_elem((2, 1), Complex::new(1.0, 0.0)),
-            Array2::from_elem((2, 1), Complex::new(1.0, 0.0)),
-        ];
+        let frames = Array3::from_elem((2, 2, 1), Complex::new(1.0, 0.0));
 
         let (width, height, rendered_frames) =
             render_rgb_frames(&frames, grayscale_options(1, true)).unwrap();
+        println!("width: {}, height: {}", width, height);
+        println!("rendered_frames: {:?}", rendered_frames);
 
         assert_eq!((width, height), (2, 2));
         assert_eq!(
