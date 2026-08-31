@@ -152,9 +152,16 @@ fn color_from_map(t: f64, color_map: ColorMap) -> [u8; 3] {
 ///     psi_frames: A 3D array of complex wavefunction values with shape (t, x, y).
 ///     options: Options for rendering the movie.
 fn render_rgb_frames(
-    psi_frames: &Array3<Complex<f64>>,
+    psi_frames_orig: &Array3<Complex<f64>>,
     options: MovieOptions,
 ) -> Result<(usize, usize, Vec<Vec<u8>>), Box<dyn Error>> {
+
+    let psi_frames = match options.movie_flow_axis {
+        MovieFlowAxis::T => psi_frames_orig.clone(), // No permutation needed for time axis
+        MovieFlowAxis::X => psi_frames_orig.clone().permuted_axes([1, 0, 2]),
+        MovieFlowAxis::Y => psi_frames_orig.clone().permuted_axes([2, 0, 1]),
+    };
+
     if options.pixel_size == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
