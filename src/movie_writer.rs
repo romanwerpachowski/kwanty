@@ -1,3 +1,4 @@
+use clap::ValueEnum;
 use gif::{Encoder, Frame, Repeat};
 use ndarray::Array3;
 use num_complex::Complex;
@@ -7,8 +8,9 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use strum_macros::Display;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, ValueEnum, Display)]
 /// Color palette used to map normalized wavefunction intensity to RGB.
 pub enum ColorMap {
     /// Blue-green-yellow palette inspired by Viridis.
@@ -19,6 +21,17 @@ pub enum ColorMap {
     Turbo,
     /// Maps intensity directly to grayscale.
     Grayscale,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, Display)]
+/// Axis along which the movie frames are ordered.
+pub enum MovieFlowAxis {
+    /// Time axis.
+    T,
+    /// X spatial axis.
+    X,
+    /// Y spatial axis.
+    Y,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +45,8 @@ pub struct MovieOptions {
     pub pixel_size: usize,
     /// Whether to use the square root of the intensity for color mapping.
     pub use_sqrt_intensity: bool,
+    /// Axis along which the movie frames are ordered.
+    pub movie_flow_axis: MovieFlowAxis,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -132,7 +147,7 @@ fn color_from_map(t: f64, color_map: ColorMap) -> [u8; 3] {
 ///
 /// The final row of every bitmap is reserved for a white progress bar. The
 /// same rendered bitmaps are passed to both the GIF and MP4 writers.
-/// 
+///
 /// Args:
 ///     psi_frames: A 3D array of complex wavefunction values with shape (t, x, y).
 ///     options: Options for rendering the movie.
@@ -348,6 +363,7 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
     frame_delay_cs: u16,
     color_map: ColorMap,
     pixel_size: usize,
+    movie_flow_axis: MovieFlowAxis,
 ) -> Result<(), Box<dyn Error>> {
     save_psi_frames_as_movie(
         path,
@@ -357,6 +373,7 @@ pub fn save_psi_frames_as_gif<P: AsRef<Path>>(
             color_map,
             pixel_size,
             use_sqrt_intensity: true,
+            movie_flow_axis,
         },
         MovieFormat::Gif,
     )
@@ -372,6 +389,7 @@ mod tests {
             color_map: ColorMap::Grayscale,
             pixel_size,
             use_sqrt_intensity,
+            movie_flow_axis: MovieFlowAxis::T,
         }
     }
 
@@ -402,15 +420,18 @@ mod tests {
     fn render_rgb_frames_rejects_invalid_input() {
         let frames = Array3::from_elem((1, 2, 2), Complex::new(1.0, 0.0));
 
-        let empty_error = render_rgb_frames(&Array3::<Complex<f64>>::zeros((0, 2, 2)), grayscale_options(1, true)).unwrap_err();
+        let empty_error = render_rgb_frames(
+            &Array3::<Complex<f64>>::zeros((0, 2, 2)),
+            grayscale_options(1, true),
+        )
+        .unwrap_err();
         assert_eq!(empty_error.to_string(), "psi_frames is empty");
 
-        let zero_pixel_error =
-            render_rgb_frames(&frames, grayscale_options(0, true)).unwrap_err();
+        let zero_pixel_error = render_rgb_frames(&frames, grayscale_options(0, true)).unwrap_err();
         assert_eq!(
             zero_pixel_error.to_string(),
             "pixel_size must be greater than 0"
-        );        
+        );
     }
 
     #[test]

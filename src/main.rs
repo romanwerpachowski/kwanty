@@ -7,19 +7,31 @@ mod split_operator_shared;
 mod utils;
 mod wave_functions;
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use ndarray::{Array1, Array2, Array3};
 use num_complex::Complex;
 use std::sync::Arc;
+use strum_macros::Display;
+
+#[derive(ValueEnum, Clone, Copy, Display)]
+/// Define the available experiments
+pub enum Experiment {
+    /// Harmonic well potential
+    HarmonicWell,
+    /// Infinite rectangular well potential
+    InfiniteRectangularWell,
+    /// Sinai billiard
+    SinaiBilliard,
+}
 
 /// Define command-line arguments using clap
 #[derive(Parser)]
 struct Cli {
     /// Experiment name (used for output file naming)
-    experiment: String,
-    /// Color map name ("viridis", "magma", "turbo", "grayscale")
-    #[arg(short, long, default_value_t = String::from("viridis"))]
-    color_map: String,
+    experiment: Experiment,
+    /// Color map to use
+    #[arg(short, long, default_value_t = movie_writer::ColorMap::Viridis)]
+    color_map: movie_writer::ColorMap,
     /// Number of time steps
     #[arg(short, long, default_value_t = 1000)]
     n_steps: usize,
@@ -99,7 +111,9 @@ where
     }
     let mut psi_frames = Array3::zeros((n_steps + 1, n_x, n_y));
     for (i, frame) in psi_frames_vec.into_iter().enumerate() {
-        psi_frames.index_axis_mut(ndarray::Axis(0), i).assign(&frame);
+        psi_frames
+            .index_axis_mut(ndarray::Axis(0), i)
+            .assign(&frame);
     }
     psi_frames
 }
@@ -243,39 +257,23 @@ fn sinai_billiard() -> (
 fn main() {
     let args = Cli::parse();
 
-    let (split_operator_cfg, initial_wave_function) = match args.experiment.to_lowercase().as_str()
-    {
-        "harmonic_well" => harmonic_well(),
-        "infinite_rectangular_well" => infinite_rectangular_well(),
-        "sinai_billiard" => sinai_billiard(),
-        _ => {
-            panic!("Unknown experiment: {}", args.experiment);
-        }
+    let (split_operator_cfg, initial_wave_function) = match args.experiment {
+        Experiment::HarmonicWell => harmonic_well(),
+        Experiment::InfiniteRectangularWell => infinite_rectangular_well(),
+        Experiment::SinaiBilliard => sinai_billiard(),
     };
 
-    let color_map = match args.color_map.to_lowercase().as_str() {
-        "viridis" => movie_writer::ColorMap::Viridis,
-        "magma" => movie_writer::ColorMap::Magma,
-        "turbo" => movie_writer::ColorMap::Turbo,
-        "grayscale" => movie_writer::ColorMap::Grayscale,
-        _ => {
-            eprintln!(
-                "Unknown color map: {}. Using default (viridis).",
-                args.color_map
-            );
-            movie_writer::ColorMap::Viridis
-        }
-    };
     let psi_frames_vec =
         simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);
     movie_writer::save_psi_frames_as_movie(
-        "sinai_billiard",
+        args.experiment.to_string().as_str(),
         &psi_frames_vec,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
-            color_map: color_map,
+            color_map: args.color_map,
             pixel_size: 5,
             use_sqrt_intensity: false,
+            movie_flow_axis: movie_writer::MovieFlowAxis::T,
         },
         movie_writer::MovieFormat::Mp4,
     )
