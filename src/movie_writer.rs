@@ -8,7 +8,6 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
 /// Color palette used to map normalized wavefunction intensity to RGB.
 pub enum ColorMap {
