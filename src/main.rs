@@ -1,3 +1,4 @@
+mod matrix_representation;
 mod movie_writer;
 mod potentials_1d;
 mod potentials_2d;
@@ -269,7 +270,11 @@ fn main() {
     let psi_frames_vec =
         simulate_and_collect_frames(split_operator_cfg, initial_wave_function, args.n_steps);
     movie_writer::save_psi_frames_as_movie(
-        format!("{experiment}_{flow_axis}", experiment=args.experiment.to_string(), flow_axis=args.movie_flow_axis.to_string()),
+        format!(
+            "{experiment}_{flow_axis}",
+            experiment = args.experiment.to_string(),
+            flow_axis = args.movie_flow_axis.to_string()
+        ),
         &psi_frames_vec,
         movie_writer::MovieOptions {
             frame_delay_cs: 4,
