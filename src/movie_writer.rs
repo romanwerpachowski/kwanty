@@ -155,7 +155,6 @@ fn render_rgb_frames(
     psi_frames_orig: &Array3<Complex<f64>>,
     options: MovieOptions,
 ) -> Result<(usize, usize, Vec<Vec<u8>>), Box<dyn Error>> {
-
     let psi_frames = match options.movie_flow_axis {
         MovieFlowAxis::T => psi_frames_orig.clone(), // No permutation needed for time axis
         MovieFlowAxis::X => psi_frames_orig.clone().permuted_axes([1, 0, 2]),
