@@ -1,0 +1,160 @@
+/// Matrix representation of quantum Hamiltonians and operators.
+use ndarray::Array2;
+use num_complex::Complex;
+use std::sync::LazyLock;
+
+/// Defines the type of basis used for quantum states.
+pub enum BasisType {
+    /// Spin 1/2 along Z direction
+    spin_half_z,
+    /// Hermitian polynomials
+    hermitian,
+}
+
+/// Represents a basis for quantum states.
+pub struct Basis {
+    /// Type of basis.
+    pub basis_type: BasisType,
+    /// Index of the degree of freedom (dof) this basis corresponds to.
+    pub dof_index: usize,
+    /// Index of the first state vector in this basis.
+    pub start_index: usize,
+    /// Index of the last state vector in this basis.
+    pub end_index: usize,
+}
+
+impl Basis {
+    /// Returns the number of states in this basis.
+    pub fn size(&self) -> usize {
+        self.end_index - self.start_index + 1
+    }
+}
+
+/// Defines the symmetry of the operator.
+pub enum OperatorSymmetry {
+    /// Hermitian operator.
+    hermitian,
+    /// Anti-Hermitian operator.
+    anti_hermitian,
+    /// Any operator with no specific symmetry.
+    any,
+}
+
+/// Matrix representation of the operator.
+pub struct OperatorMatrix {
+    /// Basis used for the matrix representation.
+    pub basis: Basis,
+    /// Matrix coefficients in the basis representation (full matrix).
+    pub matrix: Array2<Complex<f64>>,
+    /// Symmetry of the operator. Can be used to optimize computations.
+    pub symmetry: OperatorSymmetry,
+}
+
+fn spin_half_z_basis(dof_index: usize) -> Basis {
+    Basis {
+        basis_type: BasisType::spin_half_z,
+        dof_index,
+        start_index: 0,
+        end_index: 1,
+    }
+}
+
+static PAULI_X: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
+    Array2::from_shape_vec(
+        (2, 2),
+        vec![
+            Complex::new(0.0, 0.0),
+            Complex::new(1.0, 0.0),
+            Complex::new(1.0, 0.0),
+            Complex::new(0.0, 0.0),
+        ],
+    )
+    .unwrap()
+});
+
+static PAULI_Y: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
+    Array2::from_shape_vec(
+        (2, 2),
+        vec![
+            Complex::new(0.0, 0.0),
+            Complex::new(0.0, -1.0),
+            Complex::new(0.0, 1.0),
+            Complex::new(0.0, 0.0),
+        ],
+    )
+    .unwrap()
+});
+
+static PAULI_Z: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
+    Array2::from_shape_vec(
+        (2, 2),
+        vec![
+            Complex::new(1.0, 0.0),
+            Complex::new(0.0, 0.0),
+            Complex::new(0.0, 0.0),
+            Complex::new(-1.0, 0.0),
+        ],
+    )
+    .unwrap()
+});
+
+fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
+    OperatorMatrix {
+        basis: spin_half_z_basis(dof_index),
+        matrix: PAULI_X.clone(),
+        symmetry: OperatorSymmetry::hermitian,
+    }
+}
+
+fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
+    OperatorMatrix {
+        basis: spin_half_z_basis(dof_index),
+        matrix: PAULI_Y.clone(),
+        symmetry: OperatorSymmetry::anti_hermitian,
+    }
+}
+
+fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
+    OperatorMatrix {
+        basis: spin_half_z_basis(dof_index),
+        matrix: PAULI_Z.clone(),
+        symmetry: OperatorSymmetry::hermitian,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_basis_size() {
+        let basis = Basis {
+            basis_type: BasisType::spin_half_z,
+            dof_index: 0,
+            start_index: 0,
+            end_index: 1,
+        };
+        assert_eq!(basis.size(), 2);
+    }
+
+    #[test]
+    fn test_pauli_matrices() {
+        // Test Pauli X matrix
+        assert_eq!(PAULI_X[(0, 0)], Complex::new(0.0, 0.0));
+        assert_eq!(PAULI_X[(0, 1)], Complex::new(1.0, 0.0));
+        assert_eq!(PAULI_X[(1, 0)], Complex::new(1.0, 0.0));
+        assert_eq!(PAULI_X[(1, 1)], Complex::new(0.0, 0.0));
+
+        // Test Pauli Y matrix
+        assert_eq!(PAULI_Y[(0, 0)], Complex::new(0.0, 0.0));
+        assert_eq!(PAULI_Y[(0, 1)], Complex::new(0.0, -1.0));
+        assert_eq!(PAULI_Y[(1, 0)], Complex::new(0.0, 1.0));
+        assert_eq!(PAULI_Y[(1, 1)], Complex::new(0.0, 0.0));
+
+        // Test Pauli Z matrix
+        assert_eq!(PAULI_Z[(0, 0)], Complex::new(1.0, 0.0));
+        assert_eq!(PAULI_Z[(0, 1)], Complex::new(0.0, 0.0));
+        assert_eq!(PAULI_Z[(1, 0)], Complex::new(0.0, 0.0));
+        assert_eq!(PAULI_Z[(1, 1)], Complex::new(-1.0, 0.0));
+    }
+}
