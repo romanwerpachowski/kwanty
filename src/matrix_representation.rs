@@ -3,14 +3,16 @@ use ndarray::Array2;
 use num_complex::Complex;
 use std::sync::LazyLock;
 
+#[derive(Debug, Clone, Copy)]
 /// Defines the type of basis used for quantum states.
 pub enum BasisType {
     /// Spin 1/2 along Z direction
-    spin_half_z,
+    SpinHalfZ,
     /// Hermitian polynomials
-    hermitian,
+    Hermitian,
 }
 
+#[derive(Debug, Clone)]
 /// Represents a basis for quantum states.
 pub struct Basis {
     /// Type of basis.
@@ -30,17 +32,20 @@ impl Basis {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
 /// Defines the symmetry of the operator.
 pub enum OperatorSymmetry {
     /// Hermitian operator.
-    hermitian,
+    Hermitian,
     /// Anti-Hermitian operator.
-    anti_hermitian,
+    AntiHermitian,
     /// Any operator with no specific symmetry.
-    any,
+    Any,
 }
 
+#[derive(Debug, Clone)]
 /// Matrix representation of the operator.
+/// NB: doesn't do any automatic validation.
 pub struct OperatorMatrix {
     /// Basis used for the matrix representation.
     pub bases: Vec<Basis>,
@@ -50,16 +55,57 @@ pub struct OperatorMatrix {
     pub symmetry: OperatorSymmetry,
 }
 
+fn matrix_is_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
+    let (rows, cols) = matrix.dim();
+    if rows != cols {
+        return false;
+    }
+    for i in 0..rows {
+        for j in 0..cols {
+            if matrix[(i, j)] != matrix[(j, i)].conj() {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn matrix_is_anti_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
+    let (rows, cols) = matrix.dim();
+    if rows != cols {
+        return false;
+    }
+    for i in 0..rows {
+        for j in 0..cols {
+            if matrix[(i, j)] != -matrix[(j, i)].conj() {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 impl OperatorMatrix {
     /// Returns the size of the tensor product basis.
     pub fn basis_size(&self) -> usize {
         self.bases.iter().map(|b| b.size()).product()
     }
+
+    pub fn is_valid(&self) -> bool {
+        if self.matrix.shape() != &[self.basis_size(), self.basis_size()] {
+            return false;
+        }
+        match self.symmetry {
+            OperatorSymmetry::Hermitian => matrix_is_hermitian(&self.matrix),
+            OperatorSymmetry::AntiHermitian => matrix_is_anti_hermitian(&self.matrix),
+            OperatorSymmetry::Any => true,
+        }
+    }
 }
 
 fn spin_half_z_basis(dof_index: usize) -> Basis {
     Basis {
-        basis_type: BasisType::spin_half_z,
+        basis_type: BasisType::SpinHalfZ,
         dof_index,
         start_index: 0,
         end_index: 1,
@@ -109,7 +155,7 @@ fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix {
         bases: vec![spin_half_z_basis(dof_index)],
         matrix: PAULI_X.clone(),
-        symmetry: OperatorSymmetry::hermitian,
+        symmetry: OperatorSymmetry::Hermitian,
     }
 }
 
@@ -117,7 +163,7 @@ fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix {
         bases: vec![spin_half_z_basis(dof_index)],
         matrix: PAULI_Y.clone(),
-        symmetry: OperatorSymmetry::anti_hermitian,
+        symmetry: OperatorSymmetry::AntiHermitian,
     }
 }
 
@@ -125,7 +171,7 @@ fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix {
         bases: vec![spin_half_z_basis(dof_index)],
         matrix: PAULI_Z.clone(),
-        symmetry: OperatorSymmetry::hermitian,
+        symmetry: OperatorSymmetry::Hermitian,
     }
 }
 
@@ -136,7 +182,7 @@ mod tests {
     #[test]
     fn test_basis_size() {
         let basis = Basis {
-            basis_type: BasisType::spin_half_z,
+            basis_type: BasisType::SpinHalfZ,
             dof_index: 0,
             start_index: 0,
             end_index: 1,
@@ -166,9 +212,76 @@ mod tests {
     }
 
     #[test]
+    fn test_matrix_is_hermitian() {
+        let hermitian_matrix = Array2::from_shape_vec(
+            (2, 2),
+            vec![
+                Complex::new(1.0, 0.0),
+                Complex::new(2.0, 1.0),
+                Complex::new(2.0, -1.0),
+                Complex::new(3.0, 0.0),
+            ],
+        )
+        .unwrap();
+        assert!(matrix_is_hermitian(&hermitian_matrix));
+
+        let non_hermitian_matrix = Array2::from_shape_vec(
+            (2, 2),
+            vec![
+                Complex::new(1.0, 0.0),
+                Complex::new(2.0, 1.0),
+                Complex::new(3.0, -1.0),
+                Complex::new(4.0, 0.0),
+            ],
+        )
+        .unwrap();
+        assert!(!matrix_is_hermitian(&non_hermitian_matrix));
+    }
+
+    #[test]
+    fn test_matrix_is_anti_hermitian() {
+        let anti_hermitian_matrix = Array2::from_shape_vec(
+            (2, 2),
+            vec![
+                Complex::new(0.0, 0.0),
+                Complex::new(0.0, 1.0),
+                Complex::new(0.0, 1.0),
+                Complex::new(0.0, 0.0),
+            ],
+        )
+        .unwrap();
+        assert!(matrix_is_anti_hermitian(&anti_hermitian_matrix));
+        let non_anti_hermitian_matrix = Array2::from_shape_vec(
+            (2, 2),
+            vec![
+                Complex::new(0.0, 0.0),
+                Complex::new(1.0, 1.0),
+                Complex::new(1.0, -1.0),
+                Complex::new(0.0, 0.0),
+            ],
+        )
+        .unwrap();
+        assert!(!matrix_is_anti_hermitian(&non_anti_hermitian_matrix));
+    }
+
+    #[test]
     fn test_operator_matrix_basis_size() {
         let mut operator_matrix = spin_half_x_operator(0);
         operator_matrix.bases.push(spin_half_z_basis(1));
         assert_eq!(operator_matrix.basis_size(), 4);
+    }
+
+    #[test]
+    fn test_operator_matrix_is_valid() {
+        let operator_matrix = spin_half_x_operator(0);
+        assert!(operator_matrix.is_valid());
+
+        let mut invalid_operator_matrix = operator_matrix.clone();
+        invalid_operator_matrix.matrix = Array2::zeros((3, 3));
+        assert!(!invalid_operator_matrix.is_valid());
+
+        let mut invalid_operator_matrix = operator_matrix.clone();
+        invalid_operator_matrix.symmetry = OperatorSymmetry::AntiHermitian;
+        assert!(!invalid_operator_matrix.is_valid());
     }
 }
