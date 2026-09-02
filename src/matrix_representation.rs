@@ -43,11 +43,18 @@ pub enum OperatorSymmetry {
 /// Matrix representation of the operator.
 pub struct OperatorMatrix {
     /// Basis used for the matrix representation.
-    pub basis: Basis,
-    /// Matrix coefficients in the basis representation (full matrix).
+    pub bases: Vec<Basis>,
+    /// Matrix coefficients in the tensor product of the bases (full matrix, regardless of symmetry).
     pub matrix: Array2<Complex<f64>>,
     /// Symmetry of the operator. Can be used to optimize computations.
     pub symmetry: OperatorSymmetry,
+}
+
+impl OperatorMatrix {
+    /// Returns the size of the tensor product basis.
+    pub fn basis_size(&self) -> usize {
+        self.bases.iter().map(|b| b.size()).product()
+    }
 }
 
 fn spin_half_z_basis(dof_index: usize) -> Basis {
@@ -100,7 +107,7 @@ static PAULI_Z: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
 
 fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix {
-        basis: spin_half_z_basis(dof_index),
+        bases: vec![spin_half_z_basis(dof_index)],
         matrix: PAULI_X.clone(),
         symmetry: OperatorSymmetry::hermitian,
     }
@@ -108,7 +115,7 @@ fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
 
 fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix {
-        basis: spin_half_z_basis(dof_index),
+        bases: vec![spin_half_z_basis(dof_index)],
         matrix: PAULI_Y.clone(),
         symmetry: OperatorSymmetry::anti_hermitian,
     }
@@ -116,7 +123,7 @@ fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
 
 fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix {
-        basis: spin_half_z_basis(dof_index),
+        bases: vec![spin_half_z_basis(dof_index)],
         matrix: PAULI_Z.clone(),
         symmetry: OperatorSymmetry::hermitian,
     }
@@ -156,5 +163,12 @@ mod tests {
         assert_eq!(PAULI_Z[(0, 1)], Complex::new(0.0, 0.0));
         assert_eq!(PAULI_Z[(1, 0)], Complex::new(0.0, 0.0));
         assert_eq!(PAULI_Z[(1, 1)], Complex::new(-1.0, 0.0));
+    }
+
+    #[test]
+    fn test_operator_matrix_basis_size() {
+        let mut operator_matrix = spin_half_x_operator(0);
+        operator_matrix.bases.push(spin_half_z_basis(1));
+        assert_eq!(operator_matrix.basis_size(), 4);
     }
 }
