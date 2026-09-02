@@ -101,6 +101,10 @@ impl OperatorMatrix {
             OperatorSymmetry::Any => true,
         }
     }
+
+    pub fn acts_on_dof(&self, dof_index: usize) -> bool {
+        self.bases.iter().any(|b| b.dof_index == dof_index)
+    }
 }
 
 fn spin_half_z_basis(dof_index: usize) -> Basis {
@@ -283,5 +287,12 @@ mod tests {
         let mut invalid_operator_matrix = operator_matrix.clone();
         invalid_operator_matrix.symmetry = OperatorSymmetry::AntiHermitian;
         assert!(!invalid_operator_matrix.is_valid());
+    }
+
+    #[test]
+    fn test_operator_matrix_acts_on_dof() {
+        let operator_matrix = spin_half_x_operator(0);
+        assert!(operator_matrix.acts_on_dof(0));
+        assert!(!operator_matrix.acts_on_dof(1));
     }
 }
