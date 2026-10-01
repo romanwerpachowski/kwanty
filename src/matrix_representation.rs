@@ -59,13 +59,11 @@ pub enum OperatorSymmetry {
 /// NB: doesn't do any automatic validation.
 pub struct OperatorMatrix {
     /// Bases used for the matrix representation. Each basis corresponds to a different degree of freedom.
-    pub bases: Vec<Basis>,
+    bases: Vec<Basis>,
     /// Matrix coefficients in the tensor product of the bases (full matrix, regardless of symmetry).
-    pub matrix: Array2<Complex<f64>>,
+    matrix: Array2<Complex<f64>>,
     /// Symmetry of the operator. Can be used to optimize computations.
-    pub symmetry: OperatorSymmetry,
-    /// Private field to prevent external construction of this struct.
-    _private: (),
+    symmetry: OperatorSymmetry,
 }
 
 fn matrix_is_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
@@ -104,7 +102,6 @@ impl OperatorMatrix {
             bases,
             matrix,
             symmetry,
-            _private: (),
         };
         if !operator_matrix.is_valid() {
             panic!("Invalid OperatorMatrix");
@@ -117,6 +114,7 @@ impl OperatorMatrix {
         self.bases.iter().map(|b| b.size).product()
     }
 
+    /// Checks if the operator matrix is valid.
     pub fn is_valid(&self) -> bool {
         // Check if the matrix dimensions match the tensor product of the bases
         let basis_size = self.basis_size();
@@ -136,8 +134,28 @@ impl OperatorMatrix {
         }
     }
 
+    /// Checks if the operator acts on a specific degree of freedom.
     pub fn acts_on_dof(&self, dof_index: usize) -> bool {
         self.bases.iter().any(|b| b.dof_index == dof_index)
+    }
+
+    /// Returns the flat index in the matrix for a given slice of indices corresponding to each basis.
+    /// Panics if the number of indices does not match the number of bases or if any index is out of bounds for its corresponding basis.
+    pub fn flat_index(&self, indices: &[usize]) -> usize {
+        if indices.len() != self.bases.len() {
+            panic!("Number of indices does not match the number of bases");
+        }
+        let mut flat_index = 0;
+        let mut stride = 1;
+        for (i, basis) in self.bases.iter().rev().enumerate() {
+            let idx = indices[self.bases.len() - 1 - i];
+            if idx < basis.start_index || idx >= basis.end_index() {
+                panic!("Index out of bounds for basis");
+            }
+            flat_index += (idx - basis.start_index) * stride;
+            stride *= basis.size;
+        }
+        flat_index
     }
 }
 
@@ -401,5 +419,41 @@ mod tests {
         let operator_matrix = spin_half_x_operator(0);
         assert!(operator_matrix.acts_on_dof(0));
         assert!(!operator_matrix.acts_on_dof(1));
+    }
+
+    #[test]
+    fn test_operator_matrix_flat_index() {
+        let operator_matrix = spin_half_x_operator(0);
+        let indices = [0];
+        assert_eq!(operator_matrix.flat_index(&indices), 0);
+        let indices = [1];
+        assert_eq!(operator_matrix.flat_index(&indices), 1);
+
+        let indices = [0, 0];
+        let mut operator_matrix = spin_half_x_operator(0);
+        operator_matrix.bases.push(spin_half_z_basis(1));
+        assert_eq!(operator_matrix.flat_index(&indices), 0);
+        let indices = [0, 1];
+        assert_eq!(operator_matrix.flat_index(&indices), 1);
+        let indices = [1, 0];
+        assert_eq!(operator_matrix.flat_index(&indices), 2);
+        let indices = [1, 1];
+        assert_eq!(operator_matrix.flat_index(&indices), 3);
+    }
+
+    #[test]
+    fn test_operator_matrix_flat_index_panics() {
+        let operator_matrix = spin_half_x_operator(0);
+        let indices = [0, 0];
+        let result = std::panic::catch_unwind(|| {
+            operator_matrix.flat_index(&indices);
+        });
+        assert!(result.is_err());
+
+        let indices = [2];
+        let result = std::panic::catch_unwind(|| {
+            operator_matrix.flat_index(&indices);
+        });
+        assert!(result.is_err());
     }
 }
