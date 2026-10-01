@@ -1,6 +1,7 @@
 /// Matrix representation of quantum Hamiltonians and operators.
 use ndarray::Array2;
 use num_complex::Complex;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy)]
@@ -47,7 +48,7 @@ pub enum OperatorSymmetry {
 /// Matrix representation of the operator.
 /// NB: doesn't do any automatic validation.
 pub struct OperatorMatrix {
-    /// Basis used for the matrix representation.
+    /// Bases used for the matrix representation. Each basis corresponds to a different degree of freedom.
     pub bases: Vec<Basis>,
     /// Matrix coefficients in the tensor product of the bases (full matrix, regardless of symmetry).
     pub matrix: Array2<Complex<f64>>,
@@ -92,9 +93,17 @@ impl OperatorMatrix {
     }
 
     pub fn is_valid(&self) -> bool {
-        if self.matrix.shape() != &[self.basis_size(), self.basis_size()] {
+        // Check if the matrix dimensions match the tensor product of the bases
+        let basis_size = self.basis_size();
+        if self.matrix.shape() != &[basis_size, basis_size] {
             return false;
         }
+        // Check if each degree of freedom is unique in the bases
+        let dof_indices: HashSet<usize> = self.bases.iter().map(|b| b.dof_index).collect();
+        if dof_indices.len() != self.bases.len() {
+            return false;
+        }
+        // Check if the matrix satisfies the specified symmetry
         match self.symmetry {
             OperatorSymmetry::Hermitian => matrix_is_hermitian(&self.matrix),
             OperatorSymmetry::AntiHermitian => matrix_is_anti_hermitian(&self.matrix),
