@@ -1,5 +1,5 @@
 /// Matrix representation of quantum Hamiltonians and operators.
-use ndarray::Array2;
+use ndarray::{Array1, Array2};
 use num_complex::Complex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -50,8 +50,10 @@ pub enum OperatorSymmetry {
     Hermitian,
     /// Anti-Hermitian operator.
     AntiHermitian,
-    /// Any operator with no specific symmetry.
-    Any,
+    /// An operator with no specific symmetry.
+    NoSymmetry,
+    /// Both Hermitian and Anti-Hermitian (i.e., zero operator).
+    Zero,
 }
 
 #[derive(Debug, Clone)]
@@ -130,7 +132,8 @@ impl OperatorMatrix {
         match self.symmetry {
             OperatorSymmetry::Hermitian => matrix_is_hermitian(&self.matrix),
             OperatorSymmetry::AntiHermitian => matrix_is_anti_hermitian(&self.matrix),
-            OperatorSymmetry::Any => true,
+            OperatorSymmetry::NoSymmetry => true,
+            OperatorSymmetry::Zero => self.matrix.iter().all(|&x| x == Complex::new(0.0, 0.0)),
         }
     }
 
@@ -227,6 +230,20 @@ fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix::new(
         vec![spin_half_z_basis(dof_index)],
         PAULI_Z.clone(),
+        OperatorSymmetry::Hermitian,
+    )
+}
+
+fn identity_operator(basis_type: BasisType, dof_index: usize, start_index: usize, size: usize) -> OperatorMatrix {
+    let identity_matrix = Array2::from_diag(&Array1::from_elem((size,), Complex::new(1.0, 0.0)));
+    OperatorMatrix::new(
+        vec![Basis {
+            basis_type,
+            dof_index,
+            start_index,
+            size,
+        }],
+        identity_matrix,
         OperatorSymmetry::Hermitian,
     )
 }
