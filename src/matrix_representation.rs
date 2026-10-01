@@ -4,7 +4,7 @@ use num_complex::Complex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 /// Defines the type of basis used for quantum states.
 pub enum BasisType {
     /// Spin 1/2 along Z direction
@@ -30,6 +30,11 @@ impl Basis {
     /// Last index of the state vector in this basis (exclusive).
     pub fn end_index(&self) -> usize {
         self.start_index + self.size
+    }
+
+    /// Checks if two bases are compatible (i.e., they correspond to the same degree of freedom and basis type).
+    pub fn compatible_with(&self, other: &Basis) -> bool {
+        self.dof_index == other.dof_index && self.basis_type == other.basis_type
     }
 }
 
@@ -216,6 +221,38 @@ mod tests {
             size: 2,
         };
         assert_eq!(basis.end_index(), 2);
+    }
+
+    #[test]
+    fn test_basis_is_compatible_with() {
+        let basis1 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 0,
+            start_index: 0,
+            size: 2,
+        };
+        let basis2 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 0,
+            start_index: 2,
+            size: 2,
+        };
+        let basis3 = Basis {
+            basis_type: BasisType::Hermitian,
+            dof_index: 0,
+            start_index: 4,
+            size: 2,
+        };
+        let basis4 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 1,
+            start_index: 6,
+            size: 2,
+        };
+
+        assert!(basis1.compatible_with(&basis2));
+        assert!(!basis1.compatible_with(&basis3));
+        assert!(!basis1.compatible_with(&basis4));
     }
 
     #[test]
