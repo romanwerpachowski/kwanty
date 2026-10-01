@@ -36,6 +36,11 @@ impl Basis {
     pub fn compatible_with(&self, other: &Basis) -> bool {
         self.dof_index == other.dof_index && self.basis_type == other.basis_type
     }
+
+    /// Checks if this basis is a subset of another basis (i.e., they are compatible and this basis is contained within the other).
+    pub fn is_subset_of(&self, other: &Basis) -> bool {
+        self.compatible_with(other) && self.start_index >= other.start_index && self.end_index() <= other.end_index()
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -253,6 +258,47 @@ mod tests {
         assert!(basis1.compatible_with(&basis2));
         assert!(!basis1.compatible_with(&basis3));
         assert!(!basis1.compatible_with(&basis4));
+    }
+
+    #[test]
+    fn test_basis_is_subset_of() {
+        let basis1 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 0,
+            start_index: 0,
+            size: 2,
+        };
+        let basis2 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 0,
+            start_index: 0,
+            size: 4,
+        };
+        let basis3 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 0,
+            start_index: 2,
+            size: 2,
+        };
+        let basis4 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            dof_index: 1,
+            start_index: 0,
+            size: 2,
+        };
+        let basis5 = Basis {
+            basis_type: BasisType::Hermitian,
+            dof_index: 0,
+            start_index: 0,
+            size: 2,
+        };
+
+        assert!(basis1.is_subset_of(&basis2));
+        assert!(!basis2.is_subset_of(&basis1));
+        assert!(!basis1.is_subset_of(&basis3));
+        assert!(!basis1.is_subset_of(&basis4));
+        assert!(!basis1.is_subset_of(&basis5));
+        assert!(basis4.is_subset_of(&basis4));
     }
 
     #[test]
