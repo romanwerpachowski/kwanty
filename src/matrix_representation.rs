@@ -54,6 +54,8 @@ pub struct OperatorMatrix {
     pub matrix: Array2<Complex<f64>>,
     /// Symmetry of the operator. Can be used to optimize computations.
     pub symmetry: OperatorSymmetry,
+    /// Private field to prevent external construction of this struct.
+    _private: (),
 }
 
 fn matrix_is_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
@@ -87,6 +89,19 @@ fn matrix_is_anti_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
 }
 
 impl OperatorMatrix {
+    pub fn new(bases: Vec<Basis>, matrix: Array2<Complex<f64>>, symmetry: OperatorSymmetry) -> Self {
+        let operator_matrix = OperatorMatrix {
+            bases,
+            matrix,
+            symmetry,
+            _private: (),
+        };
+        if !operator_matrix.is_valid() {
+            panic!("Invalid OperatorMatrix");
+        }
+        operator_matrix
+    }
+
     /// Returns the size of the tensor product basis.
     pub fn basis_size(&self) -> usize {
         self.bases.iter().map(|b| b.size()).product()
@@ -165,27 +180,27 @@ static PAULI_Z: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
 });
 
 fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
-    OperatorMatrix {
-        bases: vec![spin_half_z_basis(dof_index)],
-        matrix: PAULI_X.clone(),
-        symmetry: OperatorSymmetry::Hermitian,
-    }
+    OperatorMatrix::new(
+        vec![spin_half_z_basis(dof_index)],
+        PAULI_X.clone(),
+        OperatorSymmetry::Hermitian,
+    )
 }
 
 fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
-    OperatorMatrix {
-        bases: vec![spin_half_z_basis(dof_index)],
-        matrix: PAULI_Y.clone(),
-        symmetry: OperatorSymmetry::AntiHermitian,
-    }
+    OperatorMatrix::new(
+        vec![spin_half_z_basis(dof_index)],
+        PAULI_Y.clone(),
+        OperatorSymmetry::AntiHermitian,
+    )
 }
 
 fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
-    OperatorMatrix {
-        bases: vec![spin_half_z_basis(dof_index)],
-        matrix: PAULI_Z.clone(),
-        symmetry: OperatorSymmetry::Hermitian,
-    }
+    OperatorMatrix::new(
+        vec![spin_half_z_basis(dof_index)],
+        PAULI_Z.clone(),
+        OperatorSymmetry::Hermitian,
+    )
 }
 
 #[cfg(test)]
