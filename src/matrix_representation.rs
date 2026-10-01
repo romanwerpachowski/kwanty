@@ -22,14 +22,14 @@ pub struct Basis {
     pub dof_index: usize,
     /// Index of the first state vector in this basis.
     pub start_index: usize,
-    /// Index of the last state vector in this basis.
-    pub end_index: usize,
+    /// Size of the basis (number of states).
+    pub size: usize,
 }
 
 impl Basis {
-    /// Returns the number of states in this basis.
-    pub fn size(&self) -> usize {
-        self.end_index - self.start_index + 1
+    /// Last index of the state vector in this basis (exclusive).
+    pub fn end_index(&self) -> usize {
+        self.start_index + self.size
     }
 }
 
@@ -104,7 +104,7 @@ impl OperatorMatrix {
 
     /// Returns the size of the tensor product basis.
     pub fn basis_size(&self) -> usize {
-        self.bases.iter().map(|b| b.size()).product()
+        self.bases.iter().map(|b| b.size).product()
     }
 
     pub fn is_valid(&self) -> bool {
@@ -136,7 +136,7 @@ fn spin_half_z_basis(dof_index: usize) -> Basis {
         basis_type: BasisType::SpinHalfZ,
         dof_index,
         start_index: 0,
-        end_index: 1,
+        size: 2,
     }
 }
 
@@ -208,14 +208,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_basis_size() {
+    fn test_end_index() {
         let basis = Basis {
             basis_type: BasisType::SpinHalfZ,
             dof_index: 0,
             start_index: 0,
-            end_index: 1,
+            size: 2,
         };
-        assert_eq!(basis.size(), 2);
+        assert_eq!(basis.end_index(), 2);
     }
 
     #[test]
