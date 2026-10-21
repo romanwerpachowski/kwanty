@@ -1,5 +1,5 @@
 /// Matrix representation of quantum Hamiltonians and operators.
-use ndarray::{Array1, Array2};
+use ndarray::{s, Array1, Array2};
 use num_complex::Complex;
 use std::sync::LazyLock;
 
@@ -138,9 +138,14 @@ impl OperatorMatrix {
         }
     }
 
+    /// Returns the basis corresponding to a specific degree of freedom, if it exists.
+    pub fn basis_for_dof(&self, dof_index: usize) -> Option<&Basis> {
+        self.bases.iter().find(|b| b.dof_index == dof_index)
+    }
+
     /// Checks if the operator acts on a specific degree of freedom.
     pub fn acts_on_dof(&self, dof_index: usize) -> bool {
-        self.bases.iter().any(|b| b.dof_index == dof_index)
+        self.basis_for_dof(dof_index).is_some()
     }
 
     /// Returns the flat index in the matrix for a given slice of indices corresponding to each basis.
@@ -160,6 +165,48 @@ impl OperatorMatrix {
             stride *= basis.size;
         }
         flat_index
+    }
+
+    /// Expands the basis for a specific degree of freedom, adjusting the matrix accordingly. Pads with zeros.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the operator does not act on the specified degree of freedom, if the new start index is greater than the current start index, or if the new size is smaller than the current size.
+    pub fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> OperatorMatrix {
+        let maybe_expanded_basis = self.basis_for_dof(dof_index);
+        if maybe_expanded_basis.is_none() {
+            panic!("Operator does not act on the specified degree of freedom");
+        }
+        let expanded_basis = maybe_expanded_basis.unwrap();
+        if new_start_index > expanded_basis.start_index {
+            panic!("New start index cannot be greater than the current start index");
+        }
+        if new_size < expanded_basis.size {
+            panic!("New size cannot be smaller than the current size");
+        }
+        let old_start_index = expanded_basis.start_index;
+        let old_size = expanded_basis.size;
+        let expanded_basis = Basis {
+            basis_type: expanded_basis.basis_type,
+            dof_index: expanded_basis.dof_index,
+            start_index: new_start_index,
+            size: new_size,
+        };
+        let mut new_bases = self.bases.clone();
+        for basis in &mut new_bases {
+            if basis.dof_index == dof_index {
+                basis.start_index = new_start_index;
+                basis.size = new_size;
+                break;
+            }
+        }
+        let mut new_matrix = Array2::zeros((new_bases.iter().map(|b| b.size).product::<usize>(), new_bases.iter().map(|b| b.size).product::<usize>()));
+        // Copy the existing matrix elements into the appropriate positions in the new matrix.
+        let offset = old_start_index - new_start_index;
+        new_matrix
+            .slice_mut(s![offset..offset + old_size, offset..offset + old_size])
+            .assign(&self.matrix);
+        OperatorMatrix::new(new_bases, new_matrix, self.symmetry)
     }
 }
 
@@ -473,5 +520,29 @@ mod tests {
             operator_matrix.flat_index(&indices);
         });
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_operator_matrix_expand_basis() {
+        let operator_matrix = spin_half_x_operator(0);
+        let expanded_operator_matrix = operator_matrix.expand_basis(0, 0, 4);
+        assert_eq!(expanded_operator_matrix.matrix.nrows(), 4);
+        assert_eq!(expanded_operator_matrix.matrix.ncols(), 4);
+        for i in 0..2 {
+            for j in 0..2 {
+                assert_eq!(expanded_operator_matrix.matrix[[i, j]], operator_matrix.matrix[[i, j]]);
+            }
+        }
+        // Check that the new elements are zero
+        for i in 2..4 {
+            for j in 0..4 {
+                assert_eq!(expanded_operator_matrix.matrix[[i, j]], Complex::<f64>::new(0.0, 0.0));
+            }
+        }
+        for i in 0..4 {
+            for j in 2..4 {
+                assert_eq!(expanded_operator_matrix.matrix[[i, j]], Complex::<f64>::new(0.0, 0.0));
+            }
+        }
     }
 }
