@@ -13,7 +13,7 @@ pub enum BasisType {
     Hermitian,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 /// Represents a basis for quantum states.
 pub struct Basis {
     /// Type of basis.
@@ -194,13 +194,11 @@ impl OperatorMatrix {
     }
 }
 
-fn spin_half_z_basis() -> Basis {
-    Basis {
-        basis_type: BasisType::SpinHalfZ,
-        start_index: 0,
-        size: 2,
-    }
-}
+static SPIN_HALF_Z_BASIS: Basis = Basis {
+    basis_type: BasisType::SpinHalfZ,
+    start_index: 0,
+    size: 2,
+};
 
 static PAULI_X: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
     Array2::from_shape_vec(
@@ -243,7 +241,7 @@ static PAULI_Z: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
 
 fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix::new(
-        BTreeMap::from([(dof_index, spin_half_z_basis())]),
+        BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
         PAULI_X.clone(),
         OperatorSymmetry::Hermitian,
     )
@@ -251,7 +249,7 @@ fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
 
 fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix::new(
-        BTreeMap::from([(dof_index, spin_half_z_basis())]),
+        BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
         PAULI_Y.clone(),
         OperatorSymmetry::AntiHermitian,
     )
@@ -259,7 +257,7 @@ fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
 
 fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix::new(
-        BTreeMap::from([(dof_index, spin_half_z_basis())]),
+        BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
         PAULI_Z.clone(),
         OperatorSymmetry::Hermitian,
     )
@@ -433,7 +431,7 @@ mod tests {
     #[test]
     fn test_operator_matrix_basis_size() {
         let mut operator_matrix = spin_half_x_operator(0);
-        operator_matrix.bases.insert(1, spin_half_z_basis());
+        operator_matrix.bases.insert(1, SPIN_HALF_Z_BASIS);
         assert_eq!(operator_matrix.basis_size(), 4);
     }
 
@@ -468,7 +466,7 @@ mod tests {
 
         let indices = [0, 0];
         let mut operator_matrix = spin_half_x_operator(0);
-        operator_matrix.bases.insert(1, spin_half_z_basis());
+        operator_matrix.bases.insert(1, SPIN_HALF_Z_BASIS);
         assert_eq!(operator_matrix.flat_index(&indices), 0);
         let indices = [0, 1];
         assert_eq!(operator_matrix.flat_index(&indices), 1);
