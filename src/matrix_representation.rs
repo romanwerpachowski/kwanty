@@ -477,6 +477,41 @@ mod tests {
     }
 
     #[test]
+    fn test_operator_matrix_flat_index_unequal_basis_sizes() {
+        let base0 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 2,
+        };
+        let base1 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        };
+        let mut bases = BTreeMap::new();
+        // Insert in reverse order just to check things.
+        bases.insert(1, base1);
+        bases.insert(0, base0);                
+        let operator_matrix = OperatorMatrix {
+            matrix: Array2::zeros((6, 6)),
+            bases,
+            symmetry: OperatorSymmetry::Hermitian,
+        };
+        let indices = [0, 0];
+        assert_eq!(operator_matrix.flat_index(&indices), 0);
+        let indices = [0, 1];
+        assert_eq!(operator_matrix.flat_index(&indices), 1);
+        let indices = [0, 2];
+        assert_eq!(operator_matrix.flat_index(&indices), 2);
+        let indices = [1, 0];
+        assert_eq!(operator_matrix.flat_index(&indices), 3);
+        let indices = [1, 1];
+        assert_eq!(operator_matrix.flat_index(&indices), 4);
+        let indices = [1, 2];
+        assert_eq!(operator_matrix.flat_index(&indices), 5);
+    }
+
+    #[test]
     fn test_operator_matrix_flat_index_panics() {
         let operator_matrix = spin_half_x_operator(0);
         let indices = [0, 0];
