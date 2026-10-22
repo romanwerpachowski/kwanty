@@ -649,4 +649,47 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_operator_matrix_expand_basis_multiple_bases() {
+        let base0 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 1,
+            size: 2,
+        };
+        let base1 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 1,
+            size: 2,
+        };
+        let mut bases = BTreeMap::new();
+        bases.insert(0, base0);
+        bases.insert(1, base1);        
+        let operator_matrix = OperatorMatrix {
+            matrix: Array2::ones((4, 4)),
+            bases,
+            symmetry: OperatorSymmetry::Hermitian,
+        };
+        let new_start_index = 0;
+        let new_size = 4;
+        let operator_matrix = operator_matrix.expand_basis(0, new_start_index, new_size);
+        let operator_matrix = operator_matrix.expand_basis(1, new_start_index, new_size);
+        assert_eq!(operator_matrix.matrix.nrows(), 16);
+        assert_eq!(operator_matrix.matrix.ncols(), 16);
+        assert_eq!(operator_matrix.bases.get(&0).unwrap().start_index, new_start_index);
+        assert_eq!(operator_matrix.bases.get(&1).unwrap().start_index, new_start_index);
+        assert_eq!(operator_matrix.bases.get(&0).unwrap().size, new_size);
+        assert_eq!(operator_matrix.bases.get(&1).unwrap().size, new_size);
+        for i0 in 0..new_size {
+            for i1 in 0..new_size {
+                if i0 < new_start_index || i1 < new_start_index {
+                    assert_eq!(operator_matrix.matrix[[i0, i1]], 0.0.into());
+                } else if i0 < new_start_index + 2 && i1 < new_start_index + 2 {
+                    assert_eq!(operator_matrix.matrix[[i0, i1]], 1.0.into());
+                } else {
+                    assert_eq!(operator_matrix.matrix[[i0, i1]], 0.0.into());
+                }
+            }
+        }
+    }
 }
