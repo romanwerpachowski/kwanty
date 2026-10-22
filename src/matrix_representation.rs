@@ -143,6 +143,10 @@ impl OperatorMatrix {
 
     /// Returns the flat index in the matrix for a given slice of indices corresponding to each basis.
     /// Panics if the number of indices does not match the number of bases or if any index is out of bounds for its corresponding basis.
+    /// The flat index is in the [0, basis_size) range.
+    /// # Panics
+    ///
+    /// Panics if the number of indices does not match the number of bases or if any index is out of bounds for its corresponding basis.
     pub fn flat_index(&self, indices: &[usize]) -> usize {
         if indices.len() != self.bases.len() {
             panic!("Number of indices does not match the number of bases");
@@ -158,6 +162,40 @@ impl OperatorMatrix {
             stride *= basis.size;
         }
         flat_index
+    }
+
+    /// Decomposes a flat index into an existing slice of indices corresponding to each basis.
+    ///
+    /// # Arguments
+    ///
+    /// * `flat_index` - The flat index to decompose.
+    /// * `indices` - The mutable slice to store the decomposed indices. Must have the same length as the number of bases.
+    pub fn decompose_flat_index_into(&self, flat_index: usize, indices: &mut [usize]) {
+        if indices.len() != self.bases.len() {
+            panic!("Number of indices does not match the number of bases");
+        }
+        let mut remainder = flat_index;
+        let n = self.bases.len() - 1;
+        for (i, (_key, basis)) in self.bases.iter().rev().enumerate() {
+            let idx = remainder % basis.size;
+            indices[n - i] = idx + basis.start_index;
+            remainder /= basis.size;
+        }
+    }
+
+    /// Decomposes a flat index into a new vector of indices corresponding to each basis.
+    ///
+    /// # Arguments
+    ///
+    /// * `flat_index` - The flat index to decompose.
+    ///
+    /// # Returns
+    ///
+    /// A vector of indices corresponding to each basis.
+    pub fn decompose_flat_index(&self, flat_index: usize) -> Vec<usize> {
+        let mut indices = vec![0; self.bases.len()];
+        self.decompose_flat_index_into(flat_index, &mut indices);
+        indices
     }
 
     /// Expands the basis for a specific degree of freedom, adjusting the matrix accordingly. Pads with zeros.
@@ -463,24 +501,23 @@ mod tests {
         assert_eq!(operator_matrix.flat_index(&indices), 0);
         let indices = [1];
         assert_eq!(operator_matrix.flat_index(&indices), 1);
-
-        let indices = [0, 0];
-        let mut operator_matrix = spin_half_x_operator(0);
-        operator_matrix.bases.insert(1, SPIN_HALF_Z_BASIS);
-        assert_eq!(operator_matrix.flat_index(&indices), 0);
-        let indices = [0, 1];
-        assert_eq!(operator_matrix.flat_index(&indices), 1);
-        let indices = [1, 0];
-        assert_eq!(operator_matrix.flat_index(&indices), 2);
-        let indices = [1, 1];
-        assert_eq!(operator_matrix.flat_index(&indices), 3);
     }
 
     #[test]
-    fn test_operator_matrix_flat_index_unequal_basis_sizes() {
+    fn test_operator_matrix_flat_index_handles_start_index() {
+        let mut operator_matrix = spin_half_x_operator(0);
+        operator_matrix.bases.get_mut(&0).unwrap().start_index = 1;
+        let indices = [1];
+        assert_eq!(operator_matrix.flat_index(&indices), 0);
+        let indices = [2];
+        assert_eq!(operator_matrix.flat_index(&indices), 1);
+    }
+
+    #[test]
+    fn test_operator_matrix_flat_index_multiple_bases() {
         let base0 = Basis {
             basis_type: BasisType::Hermitian,
-            start_index: 0,
+            start_index: 1,
             size: 2,
         };
         let base1 = Basis {
@@ -497,18 +534,72 @@ mod tests {
             bases,
             symmetry: OperatorSymmetry::Hermitian,
         };
-        let indices = [0, 0];
-        assert_eq!(operator_matrix.flat_index(&indices), 0);
-        let indices = [0, 1];
-        assert_eq!(operator_matrix.flat_index(&indices), 1);
-        let indices = [0, 2];
-        assert_eq!(operator_matrix.flat_index(&indices), 2);
         let indices = [1, 0];
-        assert_eq!(operator_matrix.flat_index(&indices), 3);
+        assert_eq!(operator_matrix.flat_index(&indices), 0);
         let indices = [1, 1];
-        assert_eq!(operator_matrix.flat_index(&indices), 4);
+        assert_eq!(operator_matrix.flat_index(&indices), 1);
         let indices = [1, 2];
+        assert_eq!(operator_matrix.flat_index(&indices), 2);
+        let indices = [2, 0];
+        assert_eq!(operator_matrix.flat_index(&indices), 3);
+        let indices = [2, 1];
+        assert_eq!(operator_matrix.flat_index(&indices), 4);
+        let indices = [2, 2];
         assert_eq!(operator_matrix.flat_index(&indices), 5);
+    }
+
+    #[test]
+    fn test_operator_matrix_decompose_flat_index() {
+        let operator_matrix = spin_half_x_operator(0);
+        let indices = [0];
+        assert_eq!(operator_matrix.decompose_flat_index(0), indices);
+        let indices = [1];
+        assert_eq!(operator_matrix.decompose_flat_index(1), indices);
+    }
+
+    #[test]
+    fn test_operator_matrix_decompose_flat_index_handles_start_index() {
+        let mut operator_matrix = spin_half_x_operator(0);
+        operator_matrix.bases.get_mut(&0).unwrap().start_index = 1;
+        let indices = [1];
+        assert_eq!(operator_matrix.decompose_flat_index(0), indices);
+        let indices = [2];
+        assert_eq!(operator_matrix.decompose_flat_index(1), indices);
+    }
+
+    #[test]
+    fn test_operator_matrix_decompose_flat_index_multiple_bases() {
+        let base0 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 1,
+            size: 2,
+        };
+        let base1 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        };
+        let mut bases = BTreeMap::new();
+        // Insert in reverse order just to check things.
+        bases.insert(1, base1);
+        bases.insert(0, base0);
+        let operator_matrix = OperatorMatrix {
+            matrix: Array2::zeros((6, 6)),
+            bases,
+            symmetry: OperatorSymmetry::Hermitian,
+        };
+        assert_eq!(operator_matrix.decompose_flat_index(0), vec![1, 0]);
+        assert_eq!(operator_matrix.decompose_flat_index(1), vec![1, 1]);
+        assert_eq!(operator_matrix.decompose_flat_index(2), vec![1, 2]);
+        assert_eq!(operator_matrix.decompose_flat_index(3), vec![2, 0]);
+        assert_eq!(operator_matrix.decompose_flat_index(4), vec![2, 1]);
+        assert_eq!(operator_matrix.decompose_flat_index(5), vec![2, 2]);
+
+        // test that decompose_flat_index is consistent with flat_index
+        for i in 0..6 {
+            let indices = operator_matrix.decompose_flat_index(i);
+            assert_eq!(operator_matrix.flat_index(&indices), i);
+        }
     }
 
     #[test]
