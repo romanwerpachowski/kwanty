@@ -226,14 +226,19 @@ impl OperatorMatrix {
         let new_basis_size = new_bases.values().map(|b| b.size).product::<usize>();
         let new_matrix = Array2::zeros((new_basis_size, new_basis_size));
         let dof_offset = old_start_index - new_start_index;
+        assert!(dof_offset >= 0);
         let old_operator_basis_size = self.basis_size();
-        let mut indices = vec![0; self.bases.len()];
+        let mut indices_r = vec![0; self.bases.len()];
+        let mut indices_c = vec![0; self.bases.len()];
         let mut new_operator = OperatorMatrix::new(new_bases, new_matrix, self.symmetry);
         for i in 0..old_operator_basis_size {
-            self.decompose_flat_index_into(i, &mut indices);
-            indices[dof_index] += dof_offset;
-            let new_i = new_operator.flat_index(&indices);
-            new_operator.matrix[[new_i, new_i]] = self.matrix[[i, i]];
+            self.decompose_flat_index_into(i, &mut indices_r);
+            let new_i = new_operator.flat_index(&indices_r);
+            for j in 0..old_operator_basis_size {
+                self.decompose_flat_index_into(j, &mut indices_c);
+                let new_j = new_operator.flat_index(&indices_c);
+                new_operator.matrix[[new_i, new_j]] = self.matrix[[i, j]];
+            }
         }
         new_operator
     }
@@ -628,66 +633,78 @@ mod tests {
     #[test]
     fn test_operator_matrix_expand_basis() {
         let mut operator_matrix = spin_half_x_operator(0);
+        operator_matrix.matrix[[0, 0]] = 1.0.into();
+        operator_matrix.matrix[[0, 1]] = 2.0.into();
+        operator_matrix.matrix[[1, 0]] = 3.0.into();
+        operator_matrix.matrix[[1, 1]] = 4.0.into();
         let old_start_index = 1;
         operator_matrix.bases.get_mut(&0).unwrap().start_index = old_start_index;
         let new_start_index = 0;
         let new_size = 4;
         let expanded_operator_matrix = operator_matrix.expand_basis(0, new_start_index, new_size);
-        assert_eq!(expanded_operator_matrix.matrix.nrows(), 4);
-        assert_eq!(expanded_operator_matrix.matrix.ncols(), 4);
+        assert_eq!(expanded_operator_matrix.matrix.nrows(), new_size);
+        assert_eq!(expanded_operator_matrix.matrix.ncols(), new_size);
         assert_eq!(expanded_operator_matrix.bases.get(&0).unwrap().start_index, new_start_index);
         assert_eq!(expanded_operator_matrix.bases.get(&0).unwrap().size, new_size);
+        println!("Expanded operator matrix:\n{:?}", expanded_operator_matrix.matrix);
         for i in 0..new_size {
-            if i < old_start_index {
-                assert_eq!(expanded_operator_matrix.matrix[[i, i]], 0.0.into());
-            } else {
-                if i < old_start_index + 2 {
-                    assert_eq!(expanded_operator_matrix.matrix[[i, i]], operator_matrix.matrix[[i - old_start_index, i - old_start_index]]);
+            for j in 0..new_size {
+                if i >= old_start_index && i < old_start_index + 2 && j >= old_start_index && j < old_start_index + 2 {
+                    assert_eq!(expanded_operator_matrix.matrix[[i, j]], operator_matrix.matrix[[i - old_start_index, j - old_start_index]]);
                 } else {
-                    assert_eq!(expanded_operator_matrix.matrix[[i, i]], 0.0.into());
-                }                
+                    assert_eq!(expanded_operator_matrix.matrix[[i, j]], 0.0.into());
+                }
             }
         }
     }
 
     #[test]
     fn test_operator_matrix_expand_basis_multiple_bases() {
+        let old_size = 2;
+        let old_start_index0 = 1;
+        let old_start_index1 = 1;
         let base0 = Basis {
             basis_type: BasisType::Hermitian,
-            start_index: 1,
-            size: 2,
+            start_index: old_start_index0,
+            size: old_size,
         };
         let base1 = Basis {
             basis_type: BasisType::Hermitian,
-            start_index: 1,
-            size: 2,
+            start_index: old_start_index1,
+            size: old_size,
         };
         let mut bases = BTreeMap::new();
         bases.insert(0, base0);
         bases.insert(1, base1);        
         let operator_matrix = OperatorMatrix {
-            matrix: Array2::ones((4, 4)),
+            matrix: Array2::ones((old_size * old_size, old_size * old_size)),
             bases,
             symmetry: OperatorSymmetry::Hermitian,
         };
-        let new_start_index = 0;
-        let new_size = 4;
-        let operator_matrix = operator_matrix.expand_basis(0, new_start_index, new_size);
-        let operator_matrix = operator_matrix.expand_basis(1, new_start_index, new_size);
-        assert_eq!(operator_matrix.matrix.nrows(), 16);
-        assert_eq!(operator_matrix.matrix.ncols(), 16);
-        assert_eq!(operator_matrix.bases.get(&0).unwrap().start_index, new_start_index);
-        assert_eq!(operator_matrix.bases.get(&1).unwrap().start_index, new_start_index);
-        assert_eq!(operator_matrix.bases.get(&0).unwrap().size, new_size);
-        assert_eq!(operator_matrix.bases.get(&1).unwrap().size, new_size);
-        for i0 in 0..new_size {
-            for i1 in 0..new_size {
-                if i0 < new_start_index || i1 < new_start_index {
-                    assert_eq!(operator_matrix.matrix[[i0, i1]], 0.0.into());
-                } else if i0 < new_start_index + 2 && i1 < new_start_index + 2 {
-                    assert_eq!(operator_matrix.matrix[[i0, i1]], 1.0.into());
-                } else {
-                    assert_eq!(operator_matrix.matrix[[i0, i1]], 0.0.into());
+        let new_start_index0 = 0;
+        let new_size0 = 4;
+        let new_start_index1 = 1;
+        let new_size1 = 3;
+        let operator_matrix = operator_matrix.expand_basis(0, new_start_index0, new_size0);
+        let operator_matrix = operator_matrix.expand_basis(1, new_start_index1, new_size1);
+        assert_eq!(operator_matrix.matrix.nrows(), new_size0 * new_size1);
+        assert_eq!(operator_matrix.matrix.ncols(), new_size0 * new_size1);
+        assert_eq!(operator_matrix.bases.get(&0).unwrap().start_index, new_start_index0);
+        assert_eq!(operator_matrix.bases.get(&1).unwrap().start_index, new_start_index1);
+        assert_eq!(operator_matrix.bases.get(&0).unwrap().size, new_size0);
+        assert_eq!(operator_matrix.bases.get(&1).unwrap().size, new_size1);
+        for i0 in new_start_index0..new_start_index0 + new_size0 {
+            for i1 in new_start_index1..new_start_index1 + new_size1 {
+                let k = operator_matrix.flat_index(&[i0, i1]);
+                for j0 in new_start_index0..new_start_index0 + new_size0 {
+                    for j1 in new_start_index1..new_start_index1 + new_size1 {
+                        let l = operator_matrix.flat_index(&[j0, j1]);
+                        if i0 >= old_start_index0 && i0 < old_start_index0 + old_size && i1 >= old_start_index1 && i1 < old_start_index1 + old_size && j0 >= old_start_index0 && j0 < old_start_index0 + old_size && j1 >= old_start_index1 && j1 < old_start_index1 + old_size {
+                            assert_eq!(operator_matrix.matrix[[k, l]], 1.0.into());
+                        } else {
+                            assert_eq!(operator_matrix.matrix[[k, l]], 0.0.into());
+                        }
+                    }
                 }
             }
         }
