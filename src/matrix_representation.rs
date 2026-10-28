@@ -13,7 +13,7 @@ pub enum BasisType {
     Hermitian,
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 /// Represents a basis for quantum states.
 pub struct Basis {
     /// Type of basis.
@@ -41,7 +41,7 @@ impl Basis {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Defines the symmetry of the operator.
 pub enum OperatorSymmetry {
     /// Hermitian operator.
@@ -98,6 +98,8 @@ fn matrix_is_anti_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
 }
 
 impl OperatorMatrix {
+    /// Creates a new operator matrix with the specified bases, matrix, and symmetry.
+    /// Panics if the resulting operator matrix is not valid.
     pub fn new(bases: BTreeMap<usize, Basis>, matrix: Array2<Complex<f64>>, symmetry: OperatorSymmetry) -> Self {
         let operator_matrix = OperatorMatrix {
             bases,
@@ -108,6 +110,29 @@ impl OperatorMatrix {
             panic!("Invalid OperatorMatrix");
         }
         operator_matrix
+    }
+
+    /// Creates a zero operator matrix with the specified bases.
+    /// The resulting matrix will have all elements set to zero and symmetry set to `Zero`.
+    /// Panics if the bases are empty.
+    pub fn zero(bases: BTreeMap<usize, Basis>) -> Self {
+        if bases.is_empty() {
+            panic!("Bases cannot be empty");
+        }
+        let basis_size = bases.values().map(|b| b.size).product();
+        let matrix = Array2::from_elem((basis_size, basis_size), Complex::new(0.0, 0.0));
+        OperatorMatrix::new(bases, matrix, OperatorSymmetry::Zero)
+    }
+
+    /// Creates a new operator matrix with all diagonal elements set to one, others to zero, and Hermitian symmetry.
+    /// Panics if the bases are empty.
+    pub fn identity(bases: BTreeMap<usize, Basis>) -> Self {
+        if bases.is_empty() {
+            panic!("Bases cannot be empty");
+        }
+        let basis_size = bases.values().map(|b| b.size).product();
+        let matrix = Array2::eye(basis_size);
+        OperatorMatrix::new(bases, matrix, OperatorSymmetry::Hermitian)
     }
 
     /// Returns the size of the tensor product basis.
@@ -215,7 +240,6 @@ impl OperatorMatrix {
         if new_size < expanded_basis.size {
             panic!("New size cannot be smaller than the current size");
         }
-        let old_start_index = expanded_basis.start_index;
         let expanded_basis = Basis {
             basis_type: expanded_basis.basis_type,
             start_index: new_start_index,
@@ -225,8 +249,6 @@ impl OperatorMatrix {
         *new_bases.get_mut(&dof_index).unwrap() = expanded_basis;
         let new_basis_size = new_bases.values().map(|b| b.size).product::<usize>();
         let new_matrix = Array2::zeros((new_basis_size, new_basis_size));
-        let dof_offset = old_start_index - new_start_index;
-        assert!(dof_offset >= 0);
         let old_operator_basis_size = self.basis_size();
         let mut indices_r = vec![0; self.bases.len()];
         let mut indices_c = vec![0; self.bases.len()];
@@ -240,6 +262,78 @@ impl OperatorMatrix {
                 new_operator.matrix[[new_i, new_j]] = self.matrix[[i, j]];
             }
         }
+        new_operator
+    }
+
+    /// Computes the tensor product of this operator matrix with another operator matrix.
+    /// The resulting operator acts on the combined Hilbert space of both operators.
+    /// The resulting operator has a basis that is the union of the bases of both operators.
+    /// Panics if the bases of the two operators have overlapping degrees of freedom.
+    pub fn tensor_product(&self, other: &OperatorMatrix) -> OperatorMatrix {
+        if self.bases.keys().any(|k| other.bases.contains_key(k)) {
+            panic!("Bases of the two operators have overlapping degrees of freedom");
+        }
+        let mut new_bases = self.bases.clone();
+        new_bases.extend(other.bases.clone());
+        let mut new_operator = OperatorMatrix::zero(new_bases);
+
+        // Tensor product of operators A and B has matrix elements given by the Kronecker product of their matrices.
+        // (A ⊗ B)_{(i,k),(j,l)} = A_{i,j} * B_{k,l}.
+        // Here it's more complicated because the bases of the two operators may not be contiguous in the new operator's basis.
+        // We need to map the indices of the new operator's basis to the corresponding indices of the original operators' bases.
+
+        let mut indices_r = vec![0; self.bases.len() + other.bases.len()];
+        let mut indices_c = vec![0; self.bases.len() + other.bases.len()];
+        let mut self_indices_r = vec![0; self.bases.len()];
+        let mut self_indices_c = vec![0; self.bases.len()];
+        let mut other_indices_r = vec![0; other.bases.len()];
+        let mut other_indices_c = vec![0; other.bases.len()];
+
+        // Maps new operator's DOF indices to their positions in the flattened index arrays.
+        let mut new_operator_dof_to_pos = BTreeMap::new();
+        for (pos, &dof_idx) in new_operator.bases.keys().enumerate() {
+            new_operator_dof_to_pos.insert(dof_idx, pos);
+        }
+
+        // Determine the positions of the original operators' DOFs in the new operator's flattened index arrays.
+        let mut self_pos_in_new_operator = vec![0; self.bases.len()];
+        let mut other_pos_in_new_operator = vec![0; other.bases.len()];
+        for (idx, &dof_idx) in self.bases.keys().enumerate() {
+            self_pos_in_new_operator[idx] = *new_operator_dof_to_pos.get(&dof_idx).unwrap();
+        }
+        for (idx, &dof_idx) in other.bases.keys().enumerate() {
+            other_pos_in_new_operator[idx] = *new_operator_dof_to_pos.get(&dof_idx).unwrap();
+        }
+
+        for self_flat_index_r in 0..self.matrix.nrows() {
+            self.decompose_flat_index_into(self_flat_index_r, &mut self_indices_r);
+            for (idx, &pos) in self_pos_in_new_operator.iter().enumerate() {
+                indices_r[pos] = self_indices_r[idx];
+            }
+            for other_flat_index_r in 0..other.matrix.nrows() {
+                other.decompose_flat_index_into(other_flat_index_r, &mut other_indices_r);
+                for (idx, &pos) in other_pos_in_new_operator.iter().enumerate() {
+                    indices_r[pos] = other_indices_r[idx];
+                }
+                let new_i = new_operator.flat_index(&indices_r);
+                for self_flat_index_c in 0..self.matrix.ncols() {
+                    self.decompose_flat_index_into(self_flat_index_c, &mut self_indices_c);
+                    for (idx, &pos) in self_pos_in_new_operator.iter().enumerate() {
+                        indices_c[pos] = self_indices_c[idx];
+                    }
+                    for other_flat_index_c in 0..other.matrix.ncols() {
+                        other.decompose_flat_index_into(other_flat_index_c, &mut other_indices_c);
+                        for (idx, &pos) in other_pos_in_new_operator.iter().enumerate() {
+                            indices_c[pos] = other_indices_c[idx];
+                        }
+                        let new_j = new_operator.flat_index(&indices_c);
+                        new_operator.matrix[[new_i, new_j]] = self.matrix[[self_flat_index_r, self_flat_index_c]] * other.matrix[[other_flat_index_r, other_flat_index_c]];
+                    }
+                }
+            }
+        }
+        new_operator.symmetry = tensor_product_symmetry(self.symmetry, other.symmetry);
+        assert!(new_operator.is_valid());
         new_operator
     }
 }
@@ -301,7 +395,7 @@ fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix::new(
         BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
         PAULI_Y.clone(),
-        OperatorSymmetry::AntiHermitian,
+        OperatorSymmetry::Hermitian,
     )
 }
 
@@ -324,6 +418,18 @@ fn identity_operator(basis_type: BasisType, dof_index: usize, start_index: usize
         identity_matrix,
         OperatorSymmetry::Hermitian,
     )
+}
+
+fn tensor_product_symmetry(symmetry1: OperatorSymmetry, symmetry2: OperatorSymmetry) -> OperatorSymmetry {
+    if symmetry1 == symmetry2 {
+        symmetry1
+    } else if symmetry1 == OperatorSymmetry::Zero {
+        OperatorSymmetry::Zero
+    } else if symmetry2 == OperatorSymmetry::Zero {
+        OperatorSymmetry::Zero
+    } else {
+        OperatorSymmetry::NoSymmetry
+    }
 }
 
 #[cfg(test)]
@@ -708,5 +814,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_operator_matrix_tensor_product() {
+        let s_x = spin_half_x_operator(0);
+        let s_y = spin_half_y_operator(1);
+        let p = s_x.tensor_product(&s_y);
+        assert_eq!(p.matrix.nrows(), s_x.matrix.nrows() * s_y.matrix.nrows());
+        assert_eq!(p.matrix.ncols(), s_x.matrix.ncols() * s_y.matrix.ncols());
+        assert_eq!(p.bases.get(&0).unwrap(), s_x.bases.get(&0).unwrap());
+        assert_eq!(p.bases.get(&1).unwrap(), s_y.bases.get(&1).unwrap());
+        for i_x in 0..2 {
+            for i_y in 0..2 {
+                let k = p.flat_index(&[i_x, i_y]);
+                for j_x in 0..2 {
+                    for j_y in 0..2 {
+                        let l = p.flat_index(&[j_x, j_y]);
+                        assert_eq!(p.matrix[[k, l]], s_x.matrix[[i_x, j_x]] * s_y.matrix[[i_y, j_y]]);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_operator_matrix_tensor_product_panics() {
+        let s_x = spin_half_x_operator(0);
+        let s_y = spin_half_y_operator(0);
+        let result = std::panic::catch_unwind(|| {
+            s_x.tensor_product(&s_y);
+        });
+        assert!(result.is_err()); // This should panic because both operators act on the same basis.
     }
 }
