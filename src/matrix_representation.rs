@@ -54,7 +54,7 @@ pub enum OperatorSymmetry {
     Zero,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 /// Matrix representation of the operator.
 /// NB: doesn't do any automatic validation.
 pub struct OperatorMatrix {
@@ -836,6 +836,8 @@ mod tests {
                 }
             }
         }
+        let p2 = s_y.tensor_product(&s_x);
+        assert_eq!(p2, p);
     }
 
     #[test]
