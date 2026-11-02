@@ -336,6 +336,35 @@ impl OperatorMatrix {
         assert!(new_operator.is_valid());
         new_operator
     }
+
+    /// Converts two operator matrices to a common set of bases.
+    /// Returns a tuple containing the two operator matrices in the common bases.
+    /// Operators are always cloned, even if they already share the same bases.
+    /// Panics if the bases corresponding to common degrees of freedom are incompatible.
+    pub fn to_common_bases(op_a: &OperatorMatrix, op_b: &OperatorMatrix) -> (OperatorMatrix, OperatorMatrix) {
+        let mut op_a = op_a.clone();
+        let mut op_b = op_b.clone();
+        if op_a.bases == op_b.bases {
+            return (op_a, op_b);
+        }
+
+        // Find common degrees of freedom and expand their bases to minimum common range.
+        let common_dofs = op_a.bases.keys().filter(|k| op_b.bases.contains_key(k)).cloned().collect::<Vec<_>>();
+        for &dof in &common_dofs {
+            let base_a = &op_a.bases[&dof];
+            let base_b = &op_b.bases[&dof];
+            if !base_a.compatible_with(base_b) {
+                panic!("Incompatible bases for common degree of freedom: {}", dof);
+            }
+            let min_start_index = base_a.start_index.min(base_b.start_index);
+            let max_end_index = (base_a.start_index + base_a.size).max(base_b.start_index + base_b.size);
+            let new_size = max_end_index - min_start_index;
+            op_a = op_a.expand_basis(dof, min_start_index, new_size);
+            op_b = op_b.expand_basis(dof, min_start_index, new_size);
+        }
+
+        return (op_a, op_b);
+    }
 }
 
 static SPIN_HALF_Z_BASIS: Basis = Basis {
