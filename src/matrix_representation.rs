@@ -363,6 +363,19 @@ impl OperatorMatrix {
             op_b = op_b.expand_basis(dof, min_start_index, new_size);
         }
 
+        // Find degrees of freedom that are unique to each operator and expand their bases accordingly.
+        let unique_dofs_a = op_a.bases.keys().filter(|k| !op_b.bases.contains_key(k)).cloned().collect::<Vec<_>>();
+        for &dof in &unique_dofs_a {
+            let base_a = &op_a.bases[&dof];
+            op_b = op_b.tensor_product(&Self::identity(BTreeMap::from([(dof, base_a.clone())])));
+        }
+
+        let unique_dofs_b = op_b.bases.keys().filter(|k| !op_a.bases.contains_key(k)).cloned().collect::<Vec<_>>();
+        for &dof in &unique_dofs_b {
+            let base_b = &op_b.bases[&dof];
+            op_a = op_a.tensor_product(&Self::identity(BTreeMap::from([(dof, base_b.clone())])));
+        }
+
         return (op_a, op_b);
     }
 }
