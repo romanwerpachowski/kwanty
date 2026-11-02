@@ -126,13 +126,13 @@ impl OperatorMatrix {
 
     /// Creates a new operator matrix with all diagonal elements set to one, others to zero, and Hermitian symmetry.
     /// Panics if the bases are empty.
-    pub fn identity(bases: BTreeMap<usize, Basis>) -> Self {
+    pub fn identity(bases: &BTreeMap<usize, Basis>) -> Self {
         if bases.is_empty() {
             panic!("Bases cannot be empty");
         }
         let basis_size = bases.values().map(|b| b.size).product();
         let matrix = Array2::eye(basis_size);
-        OperatorMatrix::new(bases, matrix, OperatorSymmetry::Hermitian)
+        OperatorMatrix::new(bases.clone(), matrix, OperatorSymmetry::Hermitian)
     }
 
     /// Returns the size of the tensor product basis.
@@ -367,13 +367,13 @@ impl OperatorMatrix {
         let unique_dofs_a = op_a.bases.keys().filter(|k| !op_b.bases.contains_key(k)).cloned().collect::<Vec<_>>();
         for &dof in &unique_dofs_a {
             let base_a = &op_a.bases[&dof];
-            op_b = op_b.tensor_product(&Self::identity(BTreeMap::from([(dof, base_a.clone())])));
+            op_b = op_b.tensor_product(&Self::identity(&BTreeMap::from([(dof, base_a.clone())])));
         }
 
         let unique_dofs_b = op_b.bases.keys().filter(|k| !op_a.bases.contains_key(k)).cloned().collect::<Vec<_>>();
         for &dof in &unique_dofs_b {
             let base_b = &op_b.bases[&dof];
-            op_a = op_a.tensor_product(&Self::identity(BTreeMap::from([(dof, base_b.clone())])));
+            op_a = op_a.tensor_product(&Self::identity(&BTreeMap::from([(dof, base_b.clone())])));
         }
 
         return (op_a, op_b);
@@ -445,6 +445,24 @@ fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
     OperatorMatrix::new(
         BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
         PAULI_Z.clone(),
+        OperatorSymmetry::Hermitian,
+    )
+}
+
+fn harmonic_oscillator_hamiltonian(dof_index: usize, frequency: f64, num_levels: usize) -> OperatorMatrix {
+    let basis = Basis {
+        basis_type: BasisType::Hermitian,
+        start_index: 0,
+        size: num_levels,
+    };
+    let mut matrix = Array2::zeros((num_levels, num_levels));
+    for n in 0..num_levels {
+        let energy = frequency * (n as f64 + 0.5);
+        matrix[(n, n)] = Complex::new(energy, 0.0);
+    }
+    OperatorMatrix::new(
+        BTreeMap::from([(dof_index, basis)]),
+        matrix,
         OperatorSymmetry::Hermitian,
     )
 }
@@ -890,5 +908,36 @@ mod tests {
             s_x.tensor_product(&s_y);
         });
         assert!(result.is_err()); // This should panic because both operators act on the same basis.
+    }
+
+    #[test]
+    fn test_to_common_bases_already_equal() {
+        let s_x = spin_half_x_operator(0);
+        let s_z = spin_half_z_operator(0);
+        let (s_x_common, s_z_common) = OperatorMatrix::to_common_bases(&s_x, &s_z);
+        assert_eq!(s_x_common, s_x);
+        assert_eq!(s_z_common, s_z);
+    }
+
+    #[test]
+    fn test_to_common_bases_completely_different() {
+        let s_x = spin_half_x_operator(0);
+        let s_z = spin_half_z_operator(1);
+        let (s_x_common, s_z_common) = OperatorMatrix::to_common_bases(&s_x, &s_z);
+        assert_eq!(s_x_common.bases, s_z_common.bases);
+        assert_eq!(s_x_common.matrix.nrows(), s_x.matrix.nrows() * s_z.matrix.nrows());
+        assert_eq!(s_x_common.matrix.ncols(), s_x.matrix.ncols() * s_z.matrix.ncols());
+        assert_eq!(s_x_common, s_x.tensor_product(&OperatorMatrix::identity(&s_z.bases)));
+        assert_eq!(s_z_common, OperatorMatrix::identity(&s_x.bases).tensor_product(&s_z));
+    }
+
+    #[test]
+    fn test_to_common_bases_panics() {
+        let s_x = spin_half_x_operator(0);
+        let ho = harmonic_oscillator_hamiltonian(0, 0.1, 10);
+        let result = std::panic::catch_unwind(|| {
+            OperatorMatrix::to_common_bases(&s_x, &ho);
+        });
+        assert!(result.is_err()); // This should panic because the operators act on incompatible bases.
     }
 }
