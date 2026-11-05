@@ -14,3 +14,4 @@ strum_macros = "0.28"
 
 [dev-dependencies]
 approx = "0.5"
+rand = "0.8.7"

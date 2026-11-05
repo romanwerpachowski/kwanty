@@ -495,6 +495,8 @@ fn tensor_product_symmetry(symmetry1: OperatorSymmetry, symmetry2: OperatorSymme
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::rngs::StdRng;
+    use rand::{Rng, SeedableRng};
 
     #[test]
     fn test_end_index() {
@@ -898,6 +900,53 @@ mod tests {
         }
         let p2 = s_y.tensor_product(&s_x);
         assert_eq!(p2, p);
+    }
+
+    #[test]
+    fn test_operator_matrix_tensor_product_random_elements() {
+        let basis_2 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 2,
+        };
+        let basis_3 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        };
+        let mut rng = StdRng::seed_from_u64(0x4d595df4d0f33173);
+        let matrix_a = Array2::from_shape_fn((6, 6), |_| {
+            Complex::new(rng.gen_range(-1.0_f64..1.0_f64), rng.gen_range(-1.0_f64..1.0_f64))
+        });
+        let matrix_b = Array2::from_shape_fn((2, 2), |_| {
+            Complex::new(rng.gen_range(-1.0_f64..1.0_f64), rng.gen_range(-1.0_f64..1.0_f64))
+        });
+        let operator_a = OperatorMatrix::new(
+            BTreeMap::from([(0, basis_2), (2, basis_3)]),
+            matrix_a,
+            OperatorSymmetry::NoSymmetry,
+        );
+        let operator_b = OperatorMatrix::new(
+            BTreeMap::from([(1, basis_2)]),
+            matrix_b,
+            OperatorSymmetry::NoSymmetry,
+        );
+
+        let product = operator_a.tensor_product(&operator_b);
+        for row in 0..product.matrix.nrows() {
+            let product_row_indices = product.decompose_flat_index(row);
+            let row_a = operator_a.flat_index(&[product_row_indices[0], product_row_indices[2]]);
+            let row_b = operator_b.flat_index(&[product_row_indices[1]]);
+            for col in 0..product.matrix.ncols() {
+                let product_col_indices = product.decompose_flat_index(col);
+                let col_a = operator_a.flat_index(&[product_col_indices[0], product_col_indices[2]]);
+                let col_b = operator_b.flat_index(&[product_col_indices[1]]);
+                assert_eq!(
+                    product.matrix[[row, col]],
+                    operator_a.matrix[[row_a, col_a]] * operator_b.matrix[[row_b, col_b]],
+                );
+            }
+        }
     }
 
     #[test]
