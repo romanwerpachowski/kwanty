@@ -135,6 +135,30 @@ impl OperatorMatrix {
         OperatorMatrix::new(bases.clone(), matrix, OperatorSymmetry::Hermitian)
     }
 
+    pub fn spin_half_x_operator(dof_index: usize) -> Self {
+        OperatorMatrix::new(
+            BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
+            PAULI_X.clone(),
+            OperatorSymmetry::Hermitian,
+        )
+    }
+
+    pub fn spin_half_y_operator(dof_index: usize) -> Self {
+        OperatorMatrix::new(
+            BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
+            PAULI_Y.clone(),
+            OperatorSymmetry::Hermitian,
+        )
+    }
+
+    pub fn spin_half_z_operator(dof_index: usize) -> Self {
+        OperatorMatrix::new(
+            BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
+            PAULI_Z.clone(),
+            OperatorSymmetry::Hermitian,
+        )
+    }
+
     /// Returns the size of the tensor product basis.
     pub fn basis_size(&self) -> usize {
         self.bases.values().map(|b| b.size).product()
@@ -425,30 +449,6 @@ static PAULI_Z: LazyLock<Array2<Complex<f64>>> = LazyLock::new(|| {
     .unwrap()
 });
 
-fn spin_half_x_operator(dof_index: usize) -> OperatorMatrix {
-    OperatorMatrix::new(
-        BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
-        PAULI_X.clone(),
-        OperatorSymmetry::Hermitian,
-    )
-}
-
-fn spin_half_y_operator(dof_index: usize) -> OperatorMatrix {
-    OperatorMatrix::new(
-        BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
-        PAULI_Y.clone(),
-        OperatorSymmetry::Hermitian,
-    )
-}
-
-fn spin_half_z_operator(dof_index: usize) -> OperatorMatrix {
-    OperatorMatrix::new(
-        BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
-        PAULI_Z.clone(),
-        OperatorSymmetry::Hermitian,
-    )
-}
-
 fn harmonic_oscillator_hamiltonian(dof_index: usize, frequency: f64, num_levels: usize) -> OperatorMatrix {
     let basis = Basis {
         basis_type: BasisType::Hermitian,
@@ -646,14 +646,14 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_basis_size() {
-        let mut operator_matrix = spin_half_x_operator(0);
+        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         operator_matrix.bases.insert(1, SPIN_HALF_Z_BASIS);
         assert_eq!(operator_matrix.basis_size(), 4);
     }
 
     #[test]
     fn test_operator_matrix_is_valid() {
-        let operator_matrix = spin_half_x_operator(0);
+        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         assert!(operator_matrix.is_valid());
 
         let mut invalid_operator_matrix = operator_matrix.clone();
@@ -667,14 +667,14 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_acts_on_dof() {
-        let operator_matrix = spin_half_x_operator(0);
+        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         assert!(operator_matrix.acts_on_dof(0));
         assert!(!operator_matrix.acts_on_dof(1));
     }
 
     #[test]
     fn test_operator_matrix_flat_index() {
-        let operator_matrix = spin_half_x_operator(0);
+        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         let indices = [0];
         assert_eq!(operator_matrix.flat_index(&indices), 0);
         let indices = [1];
@@ -683,7 +683,7 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_flat_index_handles_start_index() {
-        let mut operator_matrix = spin_half_x_operator(0);
+        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         operator_matrix.bases.get_mut(&0).unwrap().start_index = 1;
         let indices = [1];
         assert_eq!(operator_matrix.flat_index(&indices), 0);
@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_decompose_flat_index() {
-        let operator_matrix = spin_half_x_operator(0);
+        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         let indices = [0];
         assert_eq!(operator_matrix.decompose_flat_index(0), indices);
         let indices = [1];
@@ -737,7 +737,7 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_decompose_flat_index_handles_start_index() {
-        let mut operator_matrix = spin_half_x_operator(0);
+        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         operator_matrix.bases.get_mut(&0).unwrap().start_index = 1;
         let indices = [1];
         assert_eq!(operator_matrix.decompose_flat_index(0), indices);
@@ -782,7 +782,7 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_flat_index_panics() {
-        let operator_matrix = spin_half_x_operator(0);
+        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         let indices = [0, 0];
         let result = std::panic::catch_unwind(|| {
             operator_matrix.flat_index(&indices);
@@ -798,7 +798,7 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_expand_basis() {
-        let mut operator_matrix = spin_half_x_operator(0);
+        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         operator_matrix.matrix[[0, 0]] = 1.0.into();
         operator_matrix.matrix[[0, 1]] = 2.0.into();
         operator_matrix.matrix[[1, 0]] = 3.0.into();
@@ -878,8 +878,8 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_tensor_product() {
-        let s_x = spin_half_x_operator(0);
-        let s_y = spin_half_y_operator(1);
+        let s_x = OperatorMatrix::spin_half_x_operator(0);
+        let s_y = OperatorMatrix::spin_half_y_operator(1);
         let p = s_x.tensor_product(&s_y);
         assert_eq!(p.matrix.nrows(), s_x.matrix.nrows() * s_y.matrix.nrows());
         assert_eq!(p.matrix.ncols(), s_x.matrix.ncols() * s_y.matrix.ncols());
@@ -902,8 +902,8 @@ mod tests {
 
     #[test]
     fn test_operator_matrix_tensor_product_panics() {
-        let s_x = spin_half_x_operator(0);
-        let s_y = spin_half_y_operator(0);
+        let s_x = OperatorMatrix::spin_half_x_operator(0);
+        let s_y = OperatorMatrix::spin_half_y_operator(0);
         let result = std::panic::catch_unwind(|| {
             s_x.tensor_product(&s_y);
         });
@@ -912,8 +912,8 @@ mod tests {
 
     #[test]
     fn test_to_common_bases_already_equal() {
-        let s_x = spin_half_x_operator(0);
-        let s_z = spin_half_z_operator(0);
+        let s_x = OperatorMatrix::spin_half_x_operator(0);
+        let s_z = OperatorMatrix::spin_half_z_operator(0);
         let (s_x_common, s_z_common) = OperatorMatrix::to_common_bases(&s_x, &s_z);
         assert_eq!(s_x_common, s_x);
         assert_eq!(s_z_common, s_z);
@@ -921,8 +921,8 @@ mod tests {
 
     #[test]
     fn test_to_common_bases_completely_different() {
-        let s_x = spin_half_x_operator(0);
-        let s_z = spin_half_z_operator(1);
+        let s_x = OperatorMatrix::spin_half_x_operator(0);
+        let s_z = OperatorMatrix::spin_half_z_operator(1);
         let (s_x_common, s_z_common) = OperatorMatrix::to_common_bases(&s_x, &s_z);
         assert_eq!(s_x_common.bases, s_z_common.bases);
         assert_eq!(s_x_common.matrix.nrows(), s_x.matrix.nrows() * s_z.matrix.nrows());
@@ -933,7 +933,7 @@ mod tests {
 
     #[test]
     fn test_to_common_bases_panics() {
-        let s_x = spin_half_x_operator(0);
+        let s_x = OperatorMatrix::spin_half_x_operator(0);
         let ho = harmonic_oscillator_hamiltonian(0, 0.1, 10);
         let result = std::panic::catch_unwind(|| {
             OperatorMatrix::to_common_bases(&s_x, &ho);
