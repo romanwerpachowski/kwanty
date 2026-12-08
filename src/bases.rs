@@ -120,12 +120,8 @@ pub static SPIN_HALF_Z_BASIS: Basis = Basis {
 mod tests {
     use super::*;
 
-    fn spin_half_basis(dof_index: usize) -> Self {
-        OperatorMatrix::new(
-            Bases::from([(dof_index, SPIN_HALF_Z_BASIS)]),
-            PAULI_X.clone(),
-            OperatorSymmetry::Hermitian,
-        )
+    fn spin_half_basis(dof_index: usize) -> Bases {
+        Bases::from([(dof_index, SPIN_HALF_Z_BASIS)])
     }
 
     #[test]
@@ -204,21 +200,21 @@ mod tests {
 
     #[test]
     fn test_flat_index() {
-        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
+        let bases = spin_half_basis(0);
         let indices = [0];
-        assert_eq!(flat_index(&indices), 0);
+        assert_eq!(flat_index(&bases, &indices), 0);
         let indices = [1];
-        assert_eq!(flat_index(&indices), 1);
+        assert_eq!(flat_index(&bases, &indices), 1);
     }
 
     #[test]
     fn test_flat_index_handles_start_index() {
-        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
+        let mut bases = spin_half_basis(0);
         bases.get_mut(&0).unwrap().start_index = 1;
         let indices = [1];
-        assert_eq!(flat_index(&indices), 0);
+        assert_eq!(flat_index(&bases, &indices), 0);
         let indices = [2];
-        assert_eq!(flat_index(&indices), 1);
+        assert_eq!(flat_index(&bases, &indices), 1);
     }
 
     #[test]
@@ -253,21 +249,21 @@ mod tests {
 
     #[test]
     fn test_decompose_flat_index() {
-        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
+        let bases = spin_half_basis(0);
         let indices = [0];
-        assert_eq!(decompose_flat_index(0), indices);
+        assert_eq!(decompose_flat_index(&bases, 0), indices);
         let indices = [1];
-        assert_eq!(decompose_flat_index(1), indices);
+        assert_eq!(decompose_flat_index(&bases, 1), indices);
     }
 
     #[test]
     fn test_decompose_flat_index_handles_start_index() {
-        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
+        let mut bases = spin_half_basis(0);
         bases.get_mut(&0).unwrap().start_index = 1;
         let indices = [1];
-        assert_eq!(decompose_flat_index(0), indices);
+        assert_eq!(decompose_flat_index(&bases, 0), indices);
         let indices = [2];
-        assert_eq!(decompose_flat_index(1), indices);
+        assert_eq!(decompose_flat_index(&bases, 1), indices);
     }
 
     #[test]
@@ -286,32 +282,32 @@ mod tests {
         // Insert in reverse order just to check things.
         bases.insert(1, base1);
         bases.insert(0, base0);
-        assert_eq!(decompose_flat_index(&bases, 0), vec![1, 0]);
-        assert_eq!(decompose_flat_index(&bases, 1), vec![1, 1]);
-        assert_eq!(decompose_flat_index(&bases, 2), vec![1, 2]);
-        assert_eq!(decompose_flat_index(&bases, 3), vec![2, 0]);
-        assert_eq!(decompose_flat_index(&bases, 4), vec![2, 1]);
-        assert_eq!(decompose_flat_index(&bases, 5), vec![2, 2]);
+        assert_eq!(decompose_flat_index(&bases, 0), [1, 0]);
+        assert_eq!(decompose_flat_index(&bases, 1), [1, 1]);
+        assert_eq!(decompose_flat_index(&bases, 2), [1, 2]);
+        assert_eq!(decompose_flat_index(&bases, 3), [2, 0]);
+        assert_eq!(decompose_flat_index(&bases, 4), [2, 1]);
+        assert_eq!(decompose_flat_index(&bases, 5), [2, 2]);
 
         // test that decompose_flat_index is consistent with flat_index
         for i in 0..6 {
             let indices = decompose_flat_index(&bases, i);
-            assert_eq!(flat_index(&indices), i);
+            assert_eq!(flat_index(&bases, &indices), i);
         }
     }
 
     #[test]
     fn test_flat_index_panics() {
-        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
+        let bases = spin_half_basis(0);
         let indices = [0, 0];
         let result = std::panic::catch_unwind(|| {
-            flat_index(&indices);
+            flat_index(&bases, &indices);
         });
         assert!(result.is_err());
 
         let indices = [2];
         let result = std::panic::catch_unwind(|| {
-            flat_index(&indices);
+            flat_index(&bases, &indices);
         });
         assert!(result.is_err());
     }

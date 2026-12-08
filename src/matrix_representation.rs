@@ -2,6 +2,7 @@
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
 use std::collections::BTreeMap;
+use std::ops;
 use std::sync::LazyLock;
 
 use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS};
@@ -426,6 +427,44 @@ fn tensor_product_symmetry(symmetry1: OperatorSymmetry, symmetry2: OperatorSymme
         OperatorSymmetry::Zero
     } else {
         OperatorSymmetry::NoSymmetry
+    }
+}
+
+fn sum_or_difference_symmetry(symmetry1: OperatorSymmetry, symmetry2: OperatorSymmetry) -> OperatorSymmetry {
+    if symmetry1 == symmetry2 {
+        symmetry1
+    } else if symmetry1 == OperatorSymmetry::Zero {
+        symmetry2
+    } else if symmetry2 == OperatorSymmetry::Zero {
+        symmetry1
+    } else {
+        OperatorSymmetry::NoSymmetry
+    }
+}
+
+impl<'a, 'b> ops::Add<&'b OperatorMatrix> for &'a OperatorMatrix {
+    type Output = OperatorMatrix;
+
+    fn add(self, rhs: &'b OperatorMatrix) -> OperatorMatrix {
+        let (a, b) = OperatorMatrix::to_common_bases(self, rhs);
+        OperatorMatrix::new(
+            a.bases.clone(),
+            &a.matrix + &b.matrix,
+            sum_or_difference_symmetry(a.symmetry, b.symmetry),
+        )
+    }
+}
+
+impl<'a, 'b> ops::Sub<&'b OperatorMatrix> for &'a OperatorMatrix {
+    type Output = OperatorMatrix;
+
+    fn sub(self, rhs: &'b OperatorMatrix) -> OperatorMatrix {
+        let (a, b) = OperatorMatrix::to_common_bases(self, rhs);
+        OperatorMatrix::new(
+            a.bases.clone(),
+            &a.matrix - &b.matrix,
+            sum_or_difference_symmetry(a.symmetry, b.symmetry),
+        )
     }
 }
 
