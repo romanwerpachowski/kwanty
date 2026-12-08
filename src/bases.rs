@@ -1,4 +1,5 @@
 /// Represents operator bases.
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 /// Defines the type of basis used for quantum states.
@@ -37,6 +38,8 @@ impl Basis {
         self.compatible_with(other) && self.start_index >= other.start_index && self.end_index() <= other.end_index()
     }
 }
+
+pub type Bases = BTreeMap<usize, Basis>;
 
 
 #[cfg(test)]

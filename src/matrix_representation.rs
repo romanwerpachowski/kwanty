@@ -1,10 +1,10 @@
 /// Matrix representation of quantum operators.
 use ndarray::{Array1, Array2};
 use num_complex::Complex;
-use std::sync::LazyLock;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
-use crate::bases::{Basis, BasisType};
+use crate::bases::{Bases, Basis, BasisType};
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub enum OperatorSymmetry {
 pub struct OperatorMatrix {
     /// Bases used for the matrix representation. Each basis corresponds to a different degree of freedom.
     /// Degrees of freedom must be unique across the bases and in increasing order of dof_index.
-    bases: BTreeMap<usize, Basis>,
+    bases: Bases,
     /// Matrix coefficients in the tensor product of the bases (full matrix, regardless of symmetry).
     matrix: Array2<Complex<f64>>,
     /// Symmetry of the operator. Can be used to optimize computations.
@@ -66,7 +66,7 @@ fn matrix_is_anti_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
 impl OperatorMatrix {
     /// Creates a new operator matrix with the specified bases, matrix, and symmetry.
     /// Panics if the resulting operator matrix is not valid.
-    pub fn new(bases: BTreeMap<usize, Basis>, matrix: Array2<Complex<f64>>, symmetry: OperatorSymmetry) -> Self {
+    pub fn new(bases: Bases, matrix: Array2<Complex<f64>>, symmetry: OperatorSymmetry) -> Self {
         let operator_matrix = OperatorMatrix {
             bases,
             matrix,
@@ -81,7 +81,7 @@ impl OperatorMatrix {
     /// Creates a zero operator matrix with the specified bases.
     /// The resulting matrix will have all elements set to zero and symmetry set to `Zero`.
     /// Panics if the bases are empty.
-    pub fn zero(bases: BTreeMap<usize, Basis>) -> Self {
+    pub fn zero(bases: Bases) -> Self {
         if bases.is_empty() {
             panic!("Bases cannot be empty");
         }
@@ -92,7 +92,7 @@ impl OperatorMatrix {
 
     /// Creates a new operator matrix with all diagonal elements set to one, others to zero, and Hermitian symmetry.
     /// Panics if the bases are empty.
-    pub fn identity(bases: &BTreeMap<usize, Basis>) -> Self {
+    pub fn identity(bases: &Bases) -> Self {
         if bases.is_empty() {
             panic!("Bases cannot be empty");
         }
@@ -103,7 +103,7 @@ impl OperatorMatrix {
 
     pub fn spin_half_x_operator(dof_index: usize) -> Self {
         OperatorMatrix::new(
-            BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
+            Bases::from([(dof_index, SPIN_HALF_Z_BASIS)]),
             PAULI_X.clone(),
             OperatorSymmetry::Hermitian,
         )
@@ -111,7 +111,7 @@ impl OperatorMatrix {
 
     pub fn spin_half_y_operator(dof_index: usize) -> Self {
         OperatorMatrix::new(
-            BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
+            Bases::from([(dof_index, SPIN_HALF_Z_BASIS)]),
             PAULI_Y.clone(),
             OperatorSymmetry::Hermitian,
         )
@@ -119,7 +119,7 @@ impl OperatorMatrix {
 
     pub fn spin_half_z_operator(dof_index: usize) -> Self {
         OperatorMatrix::new(
-            BTreeMap::from([(dof_index, SPIN_HALF_Z_BASIS)]),
+            Bases::from([(dof_index, SPIN_HALF_Z_BASIS)]),
             PAULI_Z.clone(),
             OperatorSymmetry::Hermitian,
         )
@@ -357,13 +357,13 @@ impl OperatorMatrix {
         let unique_dofs_a = op_a.bases.keys().filter(|k| !op_b.bases.contains_key(k)).cloned().collect::<Vec<_>>();
         for &dof in &unique_dofs_a {
             let base_a = &op_a.bases[&dof];
-            op_b = op_b.tensor_product(&Self::identity(&BTreeMap::from([(dof, base_a.clone())])));
+            op_b = op_b.tensor_product(&Self::identity(&Bases::from([(dof, base_a.clone())])));
         }
 
         let unique_dofs_b = op_b.bases.keys().filter(|k| !op_a.bases.contains_key(k)).cloned().collect::<Vec<_>>();
         for &dof in &unique_dofs_b {
             let base_b = &op_b.bases[&dof];
-            op_a = op_a.tensor_product(&Self::identity(&BTreeMap::from([(dof, base_b.clone())])));
+            op_a = op_a.tensor_product(&Self::identity(&Bases::from([(dof, base_b.clone())])));
         }
 
         return (op_a, op_b);
@@ -427,7 +427,7 @@ fn harmonic_oscillator_hamiltonian(dof_index: usize, frequency: f64, num_levels:
         matrix[(n, n)] = Complex::new(energy, 0.0);
     }
     OperatorMatrix::new(
-        BTreeMap::from([(dof_index, basis)]),
+        Bases::from([(dof_index, basis)]),
         matrix,
         OperatorSymmetry::Hermitian,
     )
@@ -436,7 +436,7 @@ fn harmonic_oscillator_hamiltonian(dof_index: usize, frequency: f64, num_levels:
 fn identity_operator(basis_type: BasisType, dof_index: usize, start_index: usize, size: usize) -> OperatorMatrix {
     let identity_matrix = Array2::from_diag(&Array1::from_elem((size,), Complex::new(1.0, 0.0)));
     OperatorMatrix::new(
-        BTreeMap::from([(dof_index, Basis {
+        Bases::from([(dof_index, Basis {
             basis_type,
             start_index,
             size,
@@ -598,7 +598,7 @@ mod tests {
             start_index: 0,
             size: 3,
         };
-        let mut bases = BTreeMap::new();
+        let mut bases = Bases::new();
         // Insert in reverse order just to check things.
         bases.insert(1, base1);
         bases.insert(0, base0);                
@@ -652,7 +652,7 @@ mod tests {
             start_index: 0,
             size: 3,
         };
-        let mut bases = BTreeMap::new();
+        let mut bases = Bases::new();
         // Insert in reverse order just to check things.
         bases.insert(1, base1);
         bases.insert(0, base0);
@@ -734,7 +734,7 @@ mod tests {
             start_index: old_start_index1,
             size: old_size,
         };
-        let mut bases = BTreeMap::new();
+        let mut bases = Bases::new();
         bases.insert(0, base0);
         bases.insert(1, base1);        
         let operator_matrix = OperatorMatrix {
@@ -815,12 +815,12 @@ mod tests {
             Complex::new(rng.gen_range(-1.0_f64..1.0_f64), rng.gen_range(-1.0_f64..1.0_f64))
         });
         let operator_a = OperatorMatrix::new(
-            BTreeMap::from([(0, basis_2), (2, basis_3)]),
+            Bases::from([(0, basis_2), (2, basis_3)]),
             matrix_a,
             OperatorSymmetry::NoSymmetry,
         );
         let operator_b = OperatorMatrix::new(
-            BTreeMap::from([(1, basis_2)]),
+            Bases::from([(1, basis_2)]),
             matrix_b,
             OperatorSymmetry::NoSymmetry,
         );
