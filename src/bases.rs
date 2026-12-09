@@ -109,6 +109,24 @@ pub fn decompose_flat_index(bases: &Bases, flat_index: usize) -> Vec<usize> {
 }
 
 
+/// Checks if all degrees of freedom in `bases` are present in `other` and if the bases in `bases` are subsets of the corresponding bases in `other`.
+/// Returns `true` or `false`.
+pub fn are_subset_of(bases: &Bases, other: &Bases) -> bool {
+    for (dof_idx, basis) in bases.iter() {
+        if let Some(other_basis) = other.get(dof_idx) {
+            if !basis.is_subset_of(other_basis) {
+                return false;
+            }
+        } else {
+            // Degree of freedom not found in the other set of bases.
+            return false;
+        }
+    }
+    true
+}
+
+
+/// Spin-half Z basis.
 pub static SPIN_HALF_Z_BASIS: Basis = Basis {
     basis_type: BasisType::SpinHalfZ,
     start_index: 0,
@@ -122,6 +140,54 @@ mod tests {
 
     fn spin_half_basis(dof_index: usize) -> Bases {
         Bases::from([(dof_index, SPIN_HALF_Z_BASIS)])
+    }
+
+    #[test]
+    fn test_are_subset_of_missing_degree_of_freedom() {
+        let bases = Bases::from([
+            (0, SPIN_HALF_Z_BASIS),
+            (1, SPIN_HALF_Z_BASIS),
+        ]);
+        let other = spin_half_basis(0);
+
+        assert!(!are_subset_of(&bases, &other));
+    }
+
+    #[test]
+    fn test_are_subset_of_basis_not_contained_in_other() {
+        let bases = Bases::from([(
+            0,
+            Basis {
+                basis_type: BasisType::Hermitian,
+                start_index: 0,
+                size: 4,
+            },
+        )]);
+        let other = spin_half_basis(0);
+
+        assert!(!are_subset_of(&bases, &other));
+    }
+
+    #[test]
+    fn test_are_subset_of_when_contained() {
+        let bases = Bases::from([(
+            0,
+            Basis {
+                basis_type: BasisType::Hermitian,
+                start_index: 1,
+                size: 2,
+            },
+        )]);
+        let other = Bases::from([(
+            0,
+            Basis {
+                basis_type: BasisType::Hermitian,
+                start_index: 0,
+                size: 4,
+            },
+        )]);
+
+        assert!(are_subset_of(&bases, &other));
     }
 
     #[test]
