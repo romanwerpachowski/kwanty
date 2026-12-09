@@ -267,8 +267,8 @@ impl OperatorMatrix {
         }
 
         // Determine the positions of the original operators' DOFs in the new operator's flattened index arrays.
-        let mut self_pos_in_new_operator = vec![0; self.bases.len()];
-        let mut other_pos_in_new_operator = vec![0; other.bases.len()];
+        let mut self_pos_in_new_operator = vec![0; self_num_dofs];
+        let mut other_pos_in_new_operator = vec![0; other_num_dofs];
         for (idx, &dof_idx) in self.bases.keys().enumerate() {
             self_pos_in_new_operator[idx] = *new_operator_dof_to_pos.get(&dof_idx).unwrap();
         }
