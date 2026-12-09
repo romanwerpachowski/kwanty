@@ -23,7 +23,7 @@ pub enum OperatorSymmetry {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-/// Matrix representation of the operator.
+/// Matrix representation of a quantum operator.
 /// NB: doesn't do any automatic validation.
 pub struct OperatorMatrix {
     /// Bases used for the matrix representation. Each basis corresponds to a different degree of freedom.
