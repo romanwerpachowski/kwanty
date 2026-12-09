@@ -250,12 +250,15 @@ impl OperatorMatrix {
         // Here it's more complicated because the bases of the two operators may not be contiguous in the new operator's basis.
         // We need to map the indices of the new operator's basis to the corresponding indices of the original operators' bases.
 
-        let mut indices_r = vec![0; self.bases.len() + other.bases.len()];
-        let mut indices_c = vec![0; self.bases.len() + other.bases.len()];
-        let mut self_indices_r = vec![0; self.bases.len()];
-        let mut self_indices_c = vec![0; self.bases.len()];
-        let mut other_indices_r = vec![0; other.bases.len()];
-        let mut other_indices_c = vec![0; other.bases.len()];
+        let self_num_dofs = self.bases.len();
+        let other_num_dofs = other.bases.len();
+        let total_num_dofs = self_num_dofs + other_num_dofs;
+        let mut indices_r = vec![0; total_num_dofs];
+        let mut indices_c = vec![0; total_num_dofs];
+        let mut self_indices_r = vec![0; self_num_dofs];
+        let mut self_indices_c = vec![0; self_num_dofs];
+        let mut other_indices_r = vec![0; other_num_dofs];
+        let mut other_indices_c = vec![0; other_num_dofs];
 
         // Maps new operator's DOF indices to their positions in the flattened index arrays.
         let mut new_operator_dof_to_pos = BTreeMap::new();
@@ -274,23 +277,23 @@ impl OperatorMatrix {
         }
 
         for self_flat_index_r in 0..self.matrix.nrows() {
-            self.decompose_flat_index_into(self_flat_index_r, &mut self_indices_r);
+            self.decompose_flat_index_into(self_flat_index_r, &mut self_indices_r[..self_num_dofs]);
             for (idx, &pos) in self_pos_in_new_operator.iter().enumerate() {
                 indices_r[pos] = self_indices_r[idx];
             }
             for other_flat_index_r in 0..other.matrix.nrows() {
-                other.decompose_flat_index_into(other_flat_index_r, &mut other_indices_r);
+                other.decompose_flat_index_into(other_flat_index_r, &mut other_indices_r[..other_num_dofs]);
                 for (idx, &pos) in other_pos_in_new_operator.iter().enumerate() {
                     indices_r[pos] = other_indices_r[idx];
                 }
                 let new_i = new_operator.flat_index(&indices_r);
                 for self_flat_index_c in 0..self.matrix.ncols() {
-                    self.decompose_flat_index_into(self_flat_index_c, &mut self_indices_c);
+                    self.decompose_flat_index_into(self_flat_index_c, &mut self_indices_c[..self_num_dofs]);
                     for (idx, &pos) in self_pos_in_new_operator.iter().enumerate() {
                         indices_c[pos] = self_indices_c[idx];
                     }
                     for other_flat_index_c in 0..other.matrix.ncols() {
-                        other.decompose_flat_index_into(other_flat_index_c, &mut other_indices_c);
+                        other.decompose_flat_index_into(other_flat_index_c, &mut other_indices_c[..other_num_dofs]);
                         for (idx, &pos) in other_pos_in_new_operator.iter().enumerate() {
                             indices_c[pos] = other_indices_c[idx];
                         }
