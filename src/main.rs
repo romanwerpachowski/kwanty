@@ -1,4 +1,5 @@
 mod bases;
+mod basis_representation;
 mod matrix_representation;
 mod movie_writer;
 mod potentials_1d;

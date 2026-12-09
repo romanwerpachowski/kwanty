@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS};
 use crate::bases;
+use crate::basis_representation::BasisRepresentation;
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +64,27 @@ fn matrix_is_anti_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
         }
     }
     true
+}
+
+impl BasisRepresentation for OperatorMatrix {
+    fn basis_size(&self) -> usize {
+        bases::basis_size(&self.bases)
+    }
+
+    fn is_valid(&self) -> bool {
+        // Check if the matrix dimensions match the tensor product of the bases
+        let basis_size = self.basis_size();
+        if self.matrix.shape() != &[basis_size, basis_size] {
+            return false;
+        }
+        // Check if the matrix satisfies the specified symmetry
+        match self.symmetry {
+            OperatorSymmetry::Hermitian => matrix_is_hermitian(&self.matrix),
+            OperatorSymmetry::AntiHermitian => matrix_is_anti_hermitian(&self.matrix),
+            OperatorSymmetry::NoSymmetry => true,
+            OperatorSymmetry::Zero => self.matrix.iter().all(|&x| x == Complex::new(0.0, 0.0)),
+        }
+    }
 }
 
 impl OperatorMatrix {
@@ -125,27 +147,6 @@ impl OperatorMatrix {
             PAULI_Z.clone(),
             OperatorSymmetry::Hermitian,
         )
-    }
-
-    /// Returns the size of the tensor product basis.
-    pub fn basis_size(&self) -> usize {
-        bases::basis_size(&self.bases)
-    }
-
-    /// Checks if the operator matrix is valid.
-    pub fn is_valid(&self) -> bool {
-        // Check if the matrix dimensions match the tensor product of the bases
-        let basis_size = self.basis_size();
-        if self.matrix.shape() != &[basis_size, basis_size] {
-            return false;
-        }
-        // Check if the matrix satisfies the specified symmetry
-        match self.symmetry {
-            OperatorSymmetry::Hermitian => matrix_is_hermitian(&self.matrix),
-            OperatorSymmetry::AntiHermitian => matrix_is_anti_hermitian(&self.matrix),
-            OperatorSymmetry::NoSymmetry => true,
-            OperatorSymmetry::Zero => self.matrix.iter().all(|&x| x == Complex::new(0.0, 0.0)),
-        }
     }
 
     /// Returns the basis corresponding to a specific degree of freedom, if it exists.
