@@ -143,6 +143,15 @@ mod tests {
     }
 
     #[test]
+    fn test_basis_size() {
+        let bases = Bases::from([
+            (0, SPIN_HALF_Z_BASIS),
+            (1, SPIN_HALF_Z_BASIS),
+        ]);
+        assert_eq!(basis_size(&bases), 4);
+    }
+
+    #[test]
     fn test_are_subset_of_missing_degree_of_freedom() {
         let bases = Bases::from([
             (0, SPIN_HALF_Z_BASIS),

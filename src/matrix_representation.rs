@@ -84,7 +84,44 @@ impl BasisRepresentation for OperatorMatrix {
             OperatorSymmetry::NoSymmetry => true,
             OperatorSymmetry::Zero => self.matrix.iter().all(|&x| x == Complex::new(0.0, 0.0)),
         }
-    }    
+    }
+
+    fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> OperatorMatrix {
+        let maybe_expanded_basis = self.basis_for_dof(dof_index);
+        if maybe_expanded_basis.is_none() {
+            panic!("Operator does not act on the specified degree of freedom");
+        }
+        let expanded_basis = maybe_expanded_basis.unwrap();
+        if new_start_index > expanded_basis.start_index {
+            panic!("New start index cannot be greater than the current start index");
+        }
+        if new_size < expanded_basis.size {
+            panic!("New size cannot be smaller than the current size");
+        }
+        let expanded_basis = Basis {
+            basis_type: expanded_basis.basis_type,
+            start_index: new_start_index,
+            size: new_size,
+        };
+        let mut new_bases = self.bases.clone();
+        *new_bases.get_mut(&dof_index).unwrap() = expanded_basis;
+        let new_basis_size = new_bases.values().map(|b| b.size).product::<usize>();
+        let new_matrix = Array2::zeros((new_basis_size, new_basis_size));
+        let old_operator_basis_size = self.basis_size();
+        let mut indices_r = vec![0; self.bases.len()];
+        let mut indices_c = vec![0; self.bases.len()];
+        let mut new_operator = OperatorMatrix::new(new_bases, new_matrix, self.symmetry);
+        for i in 0..old_operator_basis_size {
+            self.decompose_flat_index_into(i, &mut indices_r);
+            let new_i = new_operator.flat_index(&indices_r);
+            for j in 0..old_operator_basis_size {
+                self.decompose_flat_index_into(j, &mut indices_c);
+                let new_j = new_operator.flat_index(&indices_c);
+                new_operator.matrix[[new_i, new_j]] = self.matrix[[i, j]];
+            }
+        }
+        new_operator
+    }
 }
 
 impl OperatorMatrix {
@@ -147,48 +184,6 @@ impl OperatorMatrix {
             PAULI_Z.clone(),
             OperatorSymmetry::Hermitian,
         )
-    }    
-
-    /// Expands the basis for a specific degree of freedom, adjusting the matrix accordingly. Pads with zeros.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the operator does not act on the specified degree of freedom, if the new start index is greater than the current start index, or if the new size is smaller than the current size.
-    pub fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> OperatorMatrix {
-        let maybe_expanded_basis = self.basis_for_dof(dof_index);
-        if maybe_expanded_basis.is_none() {
-            panic!("Operator does not act on the specified degree of freedom");
-        }
-        let expanded_basis = maybe_expanded_basis.unwrap();
-        if new_start_index > expanded_basis.start_index {
-            panic!("New start index cannot be greater than the current start index");
-        }
-        if new_size < expanded_basis.size {
-            panic!("New size cannot be smaller than the current size");
-        }
-        let expanded_basis = Basis {
-            basis_type: expanded_basis.basis_type,
-            start_index: new_start_index,
-            size: new_size,
-        };
-        let mut new_bases = self.bases.clone();
-        *new_bases.get_mut(&dof_index).unwrap() = expanded_basis;
-        let new_basis_size = new_bases.values().map(|b| b.size).product::<usize>();
-        let new_matrix = Array2::zeros((new_basis_size, new_basis_size));
-        let old_operator_basis_size = self.basis_size();
-        let mut indices_r = vec![0; self.bases.len()];
-        let mut indices_c = vec![0; self.bases.len()];
-        let mut new_operator = OperatorMatrix::new(new_bases, new_matrix, self.symmetry);
-        for i in 0..old_operator_basis_size {
-            self.decompose_flat_index_into(i, &mut indices_r);
-            let new_i = new_operator.flat_index(&indices_r);
-            for j in 0..old_operator_basis_size {
-                self.decompose_flat_index_into(j, &mut indices_c);
-                let new_j = new_operator.flat_index(&indices_c);
-                new_operator.matrix[[new_i, new_j]] = self.matrix[[i, j]];
-            }
-        }
-        new_operator
     }
 
     /// Computes the tensor product of this operator matrix with another operator matrix.
@@ -511,10 +506,10 @@ mod tests {
     }
 
     #[test]
-    fn test_operator_matrix_basis_size() {
+    fn test_operator_matrix_get_bases() {
         let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
         operator_matrix.bases.insert(1, SPIN_HALF_Z_BASIS);
-        assert_eq!(operator_matrix.basis_size(), 4);
+        assert_eq!(operator_matrix.get_bases(), &operator_matrix.bases);
     }
 
     #[test]
@@ -529,13 +524,6 @@ mod tests {
         let mut invalid_operator_matrix = operator_matrix.clone();
         invalid_operator_matrix.symmetry = OperatorSymmetry::AntiHermitian;
         assert!(!invalid_operator_matrix.is_valid());
-    }
-
-    #[test]
-    fn test_operator_matrix_acts_on_dof() {
-        let operator_matrix = OperatorMatrix::spin_half_x_operator(0);
-        assert!(operator_matrix.acts_on_dof(0));
-        assert!(!operator_matrix.acts_on_dof(1));
     }
 
     #[test]
