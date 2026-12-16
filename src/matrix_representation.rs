@@ -67,8 +67,8 @@ fn matrix_is_anti_hermitian(matrix: &Array2<Complex<f64>>) -> bool {
 }
 
 impl BasisRepresentation for OperatorMatrix {
-    fn basis_size(&self) -> usize {
-        bases::basis_size(&self.bases)
+    fn get_bases(&self) -> &Bases {
+        &self.bases
     }
 
     fn is_valid(&self) -> bool {
@@ -84,7 +84,7 @@ impl BasisRepresentation for OperatorMatrix {
             OperatorSymmetry::NoSymmetry => true,
             OperatorSymmetry::Zero => self.matrix.iter().all(|&x| x == Complex::new(0.0, 0.0)),
         }
-    }
+    }    
 }
 
 impl OperatorMatrix {
@@ -147,50 +147,7 @@ impl OperatorMatrix {
             PAULI_Z.clone(),
             OperatorSymmetry::Hermitian,
         )
-    }
-
-    /// Returns the basis corresponding to a specific degree of freedom, if it exists.
-    pub fn basis_for_dof(&self, dof_index: usize) -> Option<&Basis> {
-        self.bases.get(&dof_index)
-    }
-
-    /// Checks if the operator acts on a specific degree of freedom.
-    pub fn acts_on_dof(&self, dof_index: usize) -> bool {
-        self.basis_for_dof(dof_index).is_some()
-    }
-
-    /// Returns the flat index in the matrix for a given slice of indices corresponding to each basis.
-    /// Panics if the number of indices does not match the number of bases or if any index is out of bounds for its corresponding basis.
-    /// The flat index is in the [0, basis_size) range.
-    /// # Panics
-    ///
-    /// Panics if the number of indices does not match the number of bases or if any index is out of bounds for its corresponding basis.
-    pub fn flat_index(&self, indices: &[usize]) -> usize {
-        bases::flat_index(&self.bases, indices)
-    }
-
-    /// Decomposes a flat index into an existing slice of indices corresponding to each basis.
-    ///
-    /// # Arguments
-    ///
-    /// * `flat_index` - The flat index to decompose.
-    /// * `indices` - The mutable slice to store the decomposed indices. Must have the same length as the number of bases.
-    pub fn decompose_flat_index_into(&self, flat_index: usize, indices: &mut [usize]) {
-        bases::decompose_flat_index_into(&self.bases, flat_index, indices);
-    }
-
-    /// Decomposes a flat index into a new vector of indices corresponding to each basis.
-    ///
-    /// # Arguments
-    ///
-    /// * `flat_index` - The flat index to decompose.
-    ///
-    /// # Returns
-    ///
-    /// A vector of indices corresponding to each basis.
-    pub fn decompose_flat_index(&self, flat_index: usize) -> Vec<usize> {
-        bases::decompose_flat_index(&self.bases, flat_index)
-    }
+    }    
 
     /// Expands the basis for a specific degree of freedom, adjusting the matrix accordingly. Pads with zeros.
     ///

@@ -9,6 +9,7 @@ mod split_operator_2d;
 mod split_operator_shared;
 mod utils;
 mod wave_functions;
+mod vector_representation;
 
 use clap::{Parser, ValueEnum};
 use ndarray::{Array1, Array2, Array3};

@@ -2,8 +2,8 @@
 use ndarray::Array1;
 use num_complex::Complex;
 
-use crate::bases::Bases;
 use crate::bases;
+use crate::bases::{Bases, Basis};
 use crate::basis_representation::BasisRepresentation;
 
 
@@ -19,8 +19,8 @@ pub struct StateVector {
 }
 
 impl BasisRepresentation for StateVector {
-    fn basis_size(&self) -> usize {
-        bases::basis_size(&self.bases)
+    fn get_bases(&self) -> &Bases {
+        &self.bases
     }
 
     fn is_valid(&self) -> bool {
