@@ -1,8 +1,8 @@
 use crate::bases;
-use crate::bases::{Basis, Bases};
+use crate::bases::{Bases, Basis};
 
 /// Abstract interface for a basis representation of quantum states and operators.
-pub trait BasisRepresentation {
+pub trait BasisRepresentation: Clone {
     /// Returns a reference to the collection of bases for this representation.
     fn get_bases(&self) -> &Bases;
 
@@ -58,11 +58,24 @@ pub trait BasisRepresentation {
     }
 
     /// Expands the basis for a specific degree of freedom, adjusting the matrix accordingly. Pads with zeros.
+    /// Modifies self in place.
     ///
     /// # Panics
     ///
     /// Panics if the operator does not act on the specified degree of freedom, if the new start index is greater than the current start index, or if the new size is smaller than the current size.
-    fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> Self;
+    fn expand_basis_in_place(&mut self, dof_index: usize, new_start_index: usize, new_size: usize);
+
+    /// Expands the basis for a specific degree of freedom, adjusting the matrix accordingly. Pads with zeros.
+    /// Returns a new object with the expanded basis, leaving the original object unchanged.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the operator does not act on the specified degree of freedom, if the new start index is greater than the current start index, or if the new size is smaller than the current size.
+    fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> Self {
+        let mut new_self = self.clone();
+        new_self.expand_basis_in_place(dof_index, new_start_index, new_size);
+        new_self
+    }
 }
 
 #[cfg(test)]
@@ -71,6 +84,7 @@ mod tests {
     use crate::bases::SPIN_HALF_Z_BASIS;
 
     /// A dummy implementation of the BasisRepresentation trait for testing purposes.
+    #[derive(Clone)]
     struct DummyBasisRepresentation {
         bases: Bases,
     }
@@ -84,10 +98,9 @@ mod tests {
             !self.bases.is_empty()
         }
 
-        fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> Self {
-            DummyBasisRepresentation {
-                bases: self.bases.clone(),
-            }
+        fn expand_basis_in_place(&mut self, dof_index: usize, new_start_index: usize, new_size: usize) {
+            self.bases.get_mut(&dof_index).unwrap().start_index = new_start_index;
+            self.bases.get_mut(&dof_index).unwrap().size = new_size;
         }
     }
 

@@ -2,8 +2,7 @@
 use ndarray::Array1;
 use num_complex::Complex;
 
-use crate::bases;
-use crate::bases::{Bases, Basis};
+use crate::bases::{Basis, Bases, decompose_flat_index_into};
 use crate::basis_representation::BasisRepresentation;
 
 
@@ -27,10 +26,10 @@ impl BasisRepresentation for StateVector {
         !self.bases.is_empty() && self.vector.len() == self.bases.values().map(|b| b.size).product()
     }
 
-    fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> StateVector {
+    fn expand_basis_in_place(&mut self, dof_index: usize, new_start_index: usize, new_size: usize) {
         let maybe_expanded_basis = self.basis_for_dof(dof_index);
         if maybe_expanded_basis.is_none() {
-            panic!("Operator does not act on the specified degree of freedom");
+            panic!("State vector does not account for the specified degree of freedom");
         }
         let expanded_basis = maybe_expanded_basis.unwrap();
         if new_start_index > expanded_basis.start_index {
@@ -44,19 +43,25 @@ impl BasisRepresentation for StateVector {
             start_index: new_start_index,
             size: new_size,
         };
-        let mut new_bases = self.bases.clone();
-        *new_bases.get_mut(&dof_index).unwrap() = expanded_basis;
-        let new_basis_size = new_bases.values().map(|b| b.size).product::<usize>();
-        let new_vector = Array1::zeros(new_basis_size);
-        let old_vector_basis_size = self.basis_size();
-        let mut indices = vec![0; self.bases.len()];
-        let mut new_state_vector = StateVector::new(new_bases, new_vector);
-        for i in 0..old_vector_basis_size {
-            self.decompose_flat_index_into(i, &mut indices);
-            let new_i = new_state_vector.flat_index(&indices);
-            new_state_vector.vector[new_i] = self.vector[i];
+
+        let old_basis_size = self.basis_size();
+        let old_bases = self.bases.clone();
+        let old_bases_len = old_bases.len();
+        let old_vector = self.vector.clone();
+
+        *self.bases.get_mut(&dof_index).unwrap() = expanded_basis;
+        let new_basis_size = self.basis_size();        
+        
+        let mut indices = vec![0; old_bases_len];        
+
+        self.vector = Array1::zeros(new_basis_size);
+        
+        for old_i in 0..old_basis_size {
+            decompose_flat_index_into(&old_bases, old_i, &mut indices);            
+            let new_i = self.flat_index(&indices);
+            self.vector[new_i] = old_vector[old_i];
         }
-        new_state_vector
+        assert!(self.is_valid(), "Invalid StateVector after expanding basis");
     }
 }
 
@@ -73,12 +78,24 @@ impl StateVector {
         }
         state_vector
     }
+
+    /// Creates a zero state vector with the specified bases.
+    /// The resulting state vector will have all elements set to zero.
+    /// Panics if the bases are empty.
+    pub fn zero(bases: Bases) -> Self {
+        if bases.is_empty() {
+            panic!("Bases cannot be empty");
+        }
+        let basis_size: usize = bases.values().map(|b| b.size).product();
+        let vector = Array1::from_elem(basis_size, Complex::new(0.0, 0.0));
+        StateVector::new(bases, vector)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bases::SPIN_HALF_Z_BASIS;
+    use crate::bases::{BasisType, SPIN_HALF_Z_BASIS};
 
     #[test]
     fn test_state_vector_get_bases() {
@@ -106,5 +123,78 @@ mod tests {
         assert!(!invalid_state_vector.is_valid());
     }
 
-    // TODO: test expand_basis for StateVector
+    #[test]
+    fn test_state_vector_expand_basis_in_place() {
+        let mut bases = Bases::new();
+        let old_start_index = 1;
+        let old_size = 2;
+        bases.insert(0, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: old_start_index,
+            size: old_size,
+        });
+        let mut state_vector = StateVector::zero(bases);
+        state_vector.vector[0] = 1.0.into();
+        state_vector.vector[1] = 2.0.into();
+        let new_start_index = 0;
+        let new_size = 4;
+        let original_state_vector = state_vector.clone();
+        state_vector.expand_basis_in_place(0, new_start_index, new_size);
+        assert_eq!(state_vector.vector.len(), new_size);
+        assert_eq!(state_vector.bases.get(&0).unwrap().start_index, new_start_index);
+        assert_eq!(state_vector.bases.get(&0).unwrap().size, new_size);
+        println!("Expanded state vector:\n{:?}", state_vector.vector);
+        for i in 0..new_size {
+            if i >= old_start_index && i < old_start_index + 2 {
+                assert_eq!(state_vector.vector[i], original_state_vector.vector[i - old_start_index]);
+            } else {
+                assert_eq!(state_vector.vector[i], 0.0.into());
+            }
+        }
+    }
+
+    #[test]
+    fn test_state_vector_expand_basis_in_place_multiple_bases() {
+        let old_size = 2;
+        let old_start_index0 = 1;
+        let old_start_index1 = 1;
+        let base0 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: old_start_index0,
+            size: old_size,
+        };
+        let base1 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: old_start_index1,
+            size: old_size,
+        };
+        let mut bases = Bases::new();
+        bases.insert(0, base0);
+        bases.insert(1, base1);        
+        let mut state_vector = StateVector {
+            vector: Array1::ones(old_size * old_size),
+            bases,
+        };
+        let new_start_index0 = 0;
+        let new_size0 = 4;
+        let new_start_index1 = 1;
+        let new_size1 = 3;
+        state_vector.expand_basis_in_place(0, new_start_index0, new_size0);
+        state_vector.expand_basis_in_place(1, new_start_index1, new_size1);
+        assert_eq!(state_vector.vector.len(), new_size0 * new_size1);
+        assert_eq!(state_vector.bases.get(&0).unwrap().start_index, new_start_index0);
+        assert_eq!(state_vector.bases.get(&1).unwrap().start_index, new_start_index1);
+        assert_eq!(state_vector.bases.get(&0).unwrap().size, new_size0);
+        assert_eq!(state_vector.bases.get(&1).unwrap().size, new_size1);
+        for i0 in new_start_index0..new_start_index0 + new_size0 {
+            for i1 in new_start_index1..new_start_index1 + new_size1 {
+                let k = state_vector.flat_index(&[i0, i1]);
+                if i0 >= old_start_index0 && i0 < old_start_index0 + old_size && i1 >= old_start_index1 && i1 < old_start_index1 + old_size {
+                    assert_eq!(state_vector.vector[k], 1.0.into());
+                } else {
+                    assert_eq!(state_vector.vector[k], 0.0.into());
+                }
+            }
+        }
+    }
 }

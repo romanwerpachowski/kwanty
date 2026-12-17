@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 use std::ops;
 use std::sync::LazyLock;
 
-use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS};
-use crate::bases;
+use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, decompose_flat_index_into};
 use crate::basis_representation::BasisRepresentation;
 
 
@@ -86,7 +85,7 @@ impl BasisRepresentation for OperatorMatrix {
         }
     }
 
-    fn expand_basis(&self, dof_index: usize, new_start_index: usize, new_size: usize) -> OperatorMatrix {
+    fn expand_basis_in_place(&mut self, dof_index: usize, new_start_index: usize, new_size: usize) {
         let maybe_expanded_basis = self.basis_for_dof(dof_index);
         if maybe_expanded_basis.is_none() {
             panic!("Operator does not act on the specified degree of freedom");
@@ -103,24 +102,30 @@ impl BasisRepresentation for OperatorMatrix {
             start_index: new_start_index,
             size: new_size,
         };
-        let mut new_bases = self.bases.clone();
-        *new_bases.get_mut(&dof_index).unwrap() = expanded_basis;
-        let new_basis_size = new_bases.values().map(|b| b.size).product::<usize>();
-        let new_matrix = Array2::zeros((new_basis_size, new_basis_size));
+
         let old_operator_basis_size = self.basis_size();
-        let mut indices_r = vec![0; self.bases.len()];
-        let mut indices_c = vec![0; self.bases.len()];
-        let mut new_operator = OperatorMatrix::new(new_bases, new_matrix, self.symmetry);
-        for i in 0..old_operator_basis_size {
-            self.decompose_flat_index_into(i, &mut indices_r);
-            let new_i = new_operator.flat_index(&indices_r);
-            for j in 0..old_operator_basis_size {
-                self.decompose_flat_index_into(j, &mut indices_c);
-                let new_j = new_operator.flat_index(&indices_c);
-                new_operator.matrix[[new_i, new_j]] = self.matrix[[i, j]];
+        let old_bases = self.bases.clone();
+        let old_bases_len = old_bases.len();
+        let old_matrix = self.matrix.clone();
+
+        *self.bases.get_mut(&dof_index).unwrap() = expanded_basis;
+        let new_basis_size = self.basis_size();        
+        
+        let mut indices_r = vec![0; old_bases_len];
+        let mut indices_c = vec![0; old_bases_len];
+
+        self.matrix = Array2::zeros((new_basis_size, new_basis_size));
+        
+        for old_i in 0..old_operator_basis_size {
+            decompose_flat_index_into(&old_bases, old_i, &mut indices_r);            
+            let new_i = self.flat_index(&indices_r);
+            for old_j in 0..old_operator_basis_size {
+                decompose_flat_index_into(&old_bases, old_j, &mut indices_c);
+                let new_j = self.flat_index(&indices_c);
+                self.matrix[[new_i, new_j]] = old_matrix[[old_i, old_j]];
             }
         }
-        new_operator
+        assert!(self.is_valid(), "Invalid OperatorMatrix after expanding basis");
     }
 }
 
@@ -261,11 +266,11 @@ impl OperatorMatrix {
         new_operator
     }
 
-    /// Converts two operator matrices to a common set of bases.
-    /// Returns a tuple containing the two operator matrices in the common bases.
-    /// Operators are always cloned, even if they already share the same bases.
+    /// Converts two representation objects to a common set of bases.
+    /// Returns a tuple containing the two representations in the common bases.
+    /// Objects are always cloned, even if they already share the same bases.
     /// Panics if the bases corresponding to common degrees of freedom are incompatible.
-    pub fn to_common_bases(op_a: &OperatorMatrix, op_b: &OperatorMatrix) -> (OperatorMatrix, OperatorMatrix) {
+    fn to_common_bases(op_a: &OperatorMatrix, op_b: &OperatorMatrix) -> (OperatorMatrix, OperatorMatrix) {
         let mut op_a = op_a.clone();
         let mut op_b = op_b.clone();
         if op_a.bases == op_b.bases {
@@ -527,35 +532,43 @@ mod tests {
     }
 
     #[test]
-    fn test_operator_matrix_expand_basis() {
-        let mut operator_matrix = OperatorMatrix::spin_half_x_operator(0);
+    fn test_operator_matrix_expand_basis_in_place() {
+        let mut bases = Bases::new();
+        let old_start_index = 1;
+        let old_size = 2;
+        bases.insert(0, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: old_start_index,
+            size: old_size,
+        });
+        let mut operator_matrix = OperatorMatrix::zero(bases);
         operator_matrix.matrix[[0, 0]] = 1.0.into();
         operator_matrix.matrix[[0, 1]] = 2.0.into();
         operator_matrix.matrix[[1, 0]] = 3.0.into();
         operator_matrix.matrix[[1, 1]] = 4.0.into();
-        let old_start_index = 1;
-        operator_matrix.bases.get_mut(&0).unwrap().start_index = old_start_index;
+        operator_matrix.symmetry = OperatorSymmetry::NoSymmetry;
         let new_start_index = 0;
         let new_size = 4;
-        let expanded_operator_matrix = operator_matrix.expand_basis(0, new_start_index, new_size);
-        assert_eq!(expanded_operator_matrix.matrix.nrows(), new_size);
-        assert_eq!(expanded_operator_matrix.matrix.ncols(), new_size);
-        assert_eq!(expanded_operator_matrix.bases.get(&0).unwrap().start_index, new_start_index);
-        assert_eq!(expanded_operator_matrix.bases.get(&0).unwrap().size, new_size);
-        println!("Expanded operator matrix:\n{:?}", expanded_operator_matrix.matrix);
+        let original_operator_matrix = operator_matrix.clone();
+        operator_matrix.expand_basis_in_place(0, new_start_index, new_size);
+        assert_eq!(operator_matrix.matrix.nrows(), new_size);
+        assert_eq!(operator_matrix.matrix.ncols(), new_size);
+        assert_eq!(operator_matrix.bases.get(&0).unwrap().start_index, new_start_index);
+        assert_eq!(operator_matrix.bases.get(&0).unwrap().size, new_size);
+        println!("Expanded operator matrix:\n{:?}", operator_matrix.matrix);
         for i in 0..new_size {
             for j in 0..new_size {
                 if i >= old_start_index && i < old_start_index + 2 && j >= old_start_index && j < old_start_index + 2 {
-                    assert_eq!(expanded_operator_matrix.matrix[[i, j]], operator_matrix.matrix[[i - old_start_index, j - old_start_index]]);
+                    assert_eq!(operator_matrix.matrix[[i, j]], original_operator_matrix.matrix[[i - old_start_index, j - old_start_index]]);
                 } else {
-                    assert_eq!(expanded_operator_matrix.matrix[[i, j]], 0.0.into());
+                    assert_eq!(operator_matrix.matrix[[i, j]], 0.0.into());
                 }
             }
         }
     }
 
     #[test]
-    fn test_operator_matrix_expand_basis_multiple_bases() {
+    fn test_operator_matrix_expand_basis_in_place_multiple_bases() {
         let old_size = 2;
         let old_start_index0 = 1;
         let old_start_index1 = 1;
@@ -572,7 +585,7 @@ mod tests {
         let mut bases = Bases::new();
         bases.insert(0, base0);
         bases.insert(1, base1);        
-        let operator_matrix = OperatorMatrix {
+        let mut operator_matrix = OperatorMatrix {
             matrix: Array2::ones((old_size * old_size, old_size * old_size)),
             bases,
             symmetry: OperatorSymmetry::Hermitian,
@@ -581,8 +594,8 @@ mod tests {
         let new_size0 = 4;
         let new_start_index1 = 1;
         let new_size1 = 3;
-        let operator_matrix = operator_matrix.expand_basis(0, new_start_index0, new_size0);
-        let operator_matrix = operator_matrix.expand_basis(1, new_start_index1, new_size1);
+        operator_matrix.expand_basis_in_place(0, new_start_index0, new_size0);
+        operator_matrix.expand_basis_in_place(1, new_start_index1, new_size1);
         assert_eq!(operator_matrix.matrix.nrows(), new_size0 * new_size1);
         assert_eq!(operator_matrix.matrix.ncols(), new_size0 * new_size1);
         assert_eq!(operator_matrix.bases.get(&0).unwrap().start_index, new_start_index0);
