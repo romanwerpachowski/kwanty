@@ -37,6 +37,21 @@ impl Basis {
     pub fn is_subset_of(&self, other: &Basis) -> bool {
         self.compatible_with(other) && self.start_index >= other.start_index && self.end_index() <= other.end_index()
     }
+
+    /// Merges this basis with another compatible basis, extending the range to cover both.
+    /// Panics if the bases are not compatible.
+    pub fn merge_with(&self, other: &Basis) -> Basis {
+        if !self.compatible_with(other) {
+            panic!("Incompatible bases cannot be merged");
+        }
+        let start_index = self.start_index.min(other.start_index);
+        let end_index = self.end_index().max(other.end_index());
+        Basis {
+            basis_type: self.basis_type,
+            start_index,
+            size: end_index - start_index,
+        }
+    }
 }
 
 /// Tensor product of multiple bases, indexed by their degree of freedom.
@@ -146,6 +161,32 @@ pub fn unique_degrees_of_freedom(bases: &Bases, other: &Bases) -> (Vec<usize>, V
     let unique_to_bases = bases.keys().filter(|k| !other.contains_key(k)).cloned().collect();
     let unique_to_other = other.keys().filter(|k| !bases.contains_key(k)).cloned().collect();
     (unique_to_bases, unique_to_other)
+}
+
+/// Joins two sets of bases.
+/// In case of overlapping degrees of freedom, check for basis compatibility and merge ranges of base indices.
+/// Panics if there is an overlapping degree of freedom with incompatible bases.
+pub fn common_base(bases: &Bases, other: &Bases) -> Bases {
+    let common_dofs = common_degrees_of_freedom(bases, other);
+    let (unique_to_bases, unique_to_other) = unique_degrees_of_freedom(bases, other);
+
+    let mut joined = Bases::new();
+
+    for dof_idx in common_dofs {
+        let basis_a = bases.get(&dof_idx).unwrap();
+        let basis_b = other.get(&dof_idx).unwrap();
+        joined.insert(dof_idx, basis_a.merge_with(basis_b)); // panics if not compatible
+    }
+
+    for dof_idx in unique_to_bases {
+        joined.insert(dof_idx, bases.get(&dof_idx).unwrap().clone());
+    }
+
+    for dof_idx in unique_to_other {
+        joined.insert(dof_idx, other.get(&dof_idx).unwrap().clone());
+    }
+
+    joined
 }
 
 
@@ -294,6 +335,41 @@ mod tests {
         assert!(basis1.is_subset_of(&basis4));
         assert!(!basis1.is_subset_of(&basis5));
         assert!(basis4.is_subset_of(&basis4));
+    }
+
+    #[test]
+    fn test_basis_merge_with() {
+        let basis1 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 0,
+            size: 2,
+        };
+        let basis2 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 2,
+            size: 2,
+        };
+        let merged = basis1.merge_with(&basis2);
+        assert_eq!(merged.start_index, 0);
+        assert_eq!(merged.size, 4);
+    }
+
+    #[test]
+    fn test_basis_merge_with_incompatible() {
+        let basis1 = Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 0,
+            size: 2,
+        };
+        let basis2 = Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 2,
+            size: 2,
+        };
+        let result = std::panic::catch_unwind(|| {
+            basis1.merge_with(&basis2);
+        });
+        assert!(result.is_err());
     }
 
     #[test]
@@ -469,5 +545,118 @@ mod tests {
         let (unique_a, unique_b) = unique_degrees_of_freedom(&bases_a, &bases_b);
         assert_eq!(unique_a, vec![0]);
         assert_eq!(unique_b, vec![2]);
+    }
+
+    #[test]
+    fn test_common_base() {
+        let mut bases_a = Bases::new();
+        bases_a.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 0,
+            size: 2,
+        });
+        let mut bases_b = Bases::new();
+        bases_b.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 2,
+            size: 2,
+        });
+        let joined = common_base(&bases_a, &bases_b);
+        assert_eq!(joined.get(&0).unwrap().start_index, 0);
+        assert_eq!(joined.get(&0).unwrap().size, 4);
+    }
+
+    #[test]
+    fn test_common_base_multiple_dofs() {
+        let mut bases_a = Bases::new();
+        bases_a.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 0,
+            size: 2,
+        });
+        bases_a.insert(1, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 2,
+            size: 2,
+        });
+        bases_a.insert(3, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 5,
+            size: 8,
+        });
+
+        let mut bases_b = Bases::new();
+        bases_b.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 4,
+            size: 2,
+        });
+        bases_b.insert(1, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 6,
+            size: 2,
+        });
+        bases_b.insert(2, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 10,
+        });
+
+        let joined = common_base(&bases_a, &bases_b);
+        assert_eq!(joined.len(), 4);
+        assert_eq!(joined.get(&0).unwrap().start_index, 0);
+        assert_eq!(joined.get(&0).unwrap().size, 6);
+        assert_eq!(joined.get(&0).unwrap().basis_type, BasisType::SpinHalfZ);
+        assert_eq!(joined.get(&1).unwrap().start_index, 2);
+        assert_eq!(joined.get(&1).unwrap().size, 6);
+        assert_eq!(joined.get(&1).unwrap().basis_type, BasisType::SpinHalfZ);
+        assert_eq!(joined.get(&2).unwrap().start_index, 0);
+        assert_eq!(joined.get(&2).unwrap().size, 10);
+        assert_eq!(joined.get(&2).unwrap().basis_type, BasisType::Hermitian);
+        assert_eq!(joined.get(&3).unwrap().start_index, 5);
+        assert_eq!(joined.get(&3).unwrap().size, 8);
+        assert_eq!(joined.get(&3).unwrap().basis_type, BasisType::Hermitian);
+    }
+
+    #[test]
+    fn test_common_base_multiple_dofs_incompatible() {
+        let mut bases_a = Bases::new();
+        bases_a.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 0,
+            size: 2,
+        });
+        bases_a.insert(1, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 2,
+            size: 2,
+        });
+        bases_a.insert(3, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 5,
+            size: 8,
+        });
+
+        let mut bases_b = Bases::new();
+        bases_b.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 4,
+            size: 2,
+        });
+        bases_b.insert(1, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 6,
+            size: 2,
+        });
+        bases_b.insert(2, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 10,
+        });
+
+        let result = std::panic::catch_unwind(|| {
+            common_base(&bases_a, &bases_b);
+        });
+        assert!(result.is_err());
     }
 }
