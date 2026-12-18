@@ -136,6 +136,19 @@ pub fn common_degrees_of_freedom(bases: &Bases, other: &Bases) -> Vec<usize> {
 }
 
 
+/// Returns two vectors of degrees of freedom that are unique to each set of bases.
+///
+/// # Arguments
+///
+/// * `bases` - The first set of bases.
+/// * `other` - The second set of bases.
+pub fn unique_degrees_of_freedom(bases: &Bases, other: &Bases) -> (Vec<usize>, Vec<usize>) {
+    let unique_to_bases = bases.keys().filter(|k| !other.contains_key(k)).cloned().collect();
+    let unique_to_other = other.keys().filter(|k| !bases.contains_key(k)).cloned().collect();
+    (unique_to_bases, unique_to_other)
+}
+
+
 /// Spin-half Z basis.
 pub static SPIN_HALF_Z_BASIS: Basis = Basis {
     basis_type: BasisType::SpinHalfZ,
@@ -425,5 +438,36 @@ mod tests {
 
         let common = common_degrees_of_freedom(&bases_a, &bases_b);
         assert_eq!(common, vec![1]);
+    }
+
+    #[test]
+    fn test_unique_degrees_of_freedom() {
+        let mut bases_a = Bases::new();
+        bases_a.insert(0, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 2,
+        });
+        bases_a.insert(1, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        });
+
+        let mut bases_b = Bases::new();
+        bases_b.insert(1, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        });
+        bases_b.insert(2, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 4,
+        });
+
+        let (unique_a, unique_b) = unique_degrees_of_freedom(&bases_a, &bases_b);
+        assert_eq!(unique_a, vec![0]);
+        assert_eq!(unique_b, vec![2]);
     }
 }

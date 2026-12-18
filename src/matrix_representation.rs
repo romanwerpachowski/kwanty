@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ops;
 use std::sync::LazyLock;
 
-use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, common_degrees_of_freedom, decompose_flat_index_into};
+use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, common_degrees_of_freedom, decompose_flat_index_into, unique_degrees_of_freedom};
 use crate::basis_representation::BasisRepresentation;
 
 
@@ -293,13 +293,11 @@ impl OperatorMatrix {
         }
 
         // Find degrees of freedom that are unique to each operator and expand their bases accordingly.
-        let unique_dofs_a = op_a.bases.keys().filter(|k| !op_b.bases.contains_key(k)).cloned().collect::<Vec<_>>();
+        let (unique_dofs_a, unique_dofs_b) = unique_degrees_of_freedom(&op_a.bases, &op_b.bases);
         for &dof in &unique_dofs_a {
             let base_a = &op_a.bases[&dof];
             op_b = op_b.tensor_product(&Self::identity(&Bases::from([(dof, base_a.clone())])));
         }
-
-        let unique_dofs_b = op_b.bases.keys().filter(|k| !op_a.bases.contains_key(k)).cloned().collect::<Vec<_>>();
         for &dof in &unique_dofs_b {
             let base_b = &op_b.bases[&dof];
             op_a = op_a.tensor_product(&Self::identity(&Bases::from([(dof, base_b.clone())])));
