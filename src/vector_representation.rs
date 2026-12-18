@@ -90,6 +90,11 @@ impl StateVector {
         let vector = Array1::from_elem(basis_size, Complex::new(0.0, 0.0));
         StateVector::new(bases, vector)
     }
+
+    /// Get an element of the state vector at the specified flat index.
+    pub fn get_at_flat_index(&self, index: usize) -> Complex<f64> {
+        self.vector[index]
+    }
 }
 
 #[cfg(test)]
@@ -196,5 +201,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_state_vector_get_at_flat_index() {
+        let x = StateVector::new(Bases::from([(0, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 2,
+        })]),
+        Array1::from_vec(vec![Complex::new(0.0, 0.0), Complex::new(2.0, 0.0)]),
+        );
+        assert_eq!(x.get_at_flat_index(0), Complex::new(0.0, 0.0));
+        assert_eq!(x.get_at_flat_index(1), Complex::new(2.0, 0.0));
+        // Test out-of-bounds access
+        let result = std::panic::catch_unwind(|| x.get_at_flat_index(2));
+        assert!(result.is_err());
     }
 }

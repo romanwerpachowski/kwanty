@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::ops;
 use std::sync::LazyLock;
 
-use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, common_degrees_of_freedom, decompose_flat_index_into, unique_degrees_of_freedom};
+use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, are_subset_of, common_degrees_of_freedom, decompose_flat_index_into, unique_degrees_of_freedom};
 use crate::basis_representation::BasisRepresentation;
+use crate::vector_representation::StateVector;
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,6 +307,48 @@ impl OperatorMatrix {
         }
 
         return (op_a, op_b);
+    }
+
+    /// Calculates <x|O|y> for the given state vectors |x> and |y>.
+    ///
+    /// # Arguments
+    ///
+    /// * `x` - The bra state vector.
+    /// * `y` - The ket state vector.
+    ///
+    /// # Returns
+    ///
+    /// The matrix element <x|O|y> as a complex number.
+    /// # Panics
+    ///
+    /// Panics if the state vectors are not compatible with the operator's bases.
+    pub fn matrix_element(&self, x: &StateVector, y: &StateVector) -> Complex<f64> {
+        if self.bases == *x.get_bases() && self.bases == *y.get_bases() {
+            // Fast calculation for the case when the bases of the operator and the state vectors match exactly.
+            let mut result = Complex::new(0.0, 0.0);
+            for i in 0..x.basis_size() {
+                result += x.get_at_flat_index(i).conj() * self.matrix[(i, i)] * y.get_at_flat_index(i);
+            }
+            return result;
+        }
+        if !are_subset_of(&x.get_bases(), &self.bases) || !are_subset_of(&y.get_bases(), &self.bases) {
+            panic!("State vectors are not compatible with the operator's bases");
+        }
+        let basis_size_x = x.basis_size();
+        let basis_size_y = y.basis_size();
+        let mut result = Complex::new(0.0, 0.0);
+        let mut indices_x = vec![0; x.get_bases().len()];
+        let mut indices_y = vec![0; y.get_bases().len()];
+        for i_x in 0..basis_size_x {
+            x.decompose_flat_index_into(i_x, &mut indices_x);
+            let flat_index_op_x = self.flat_index(&indices_x);
+            for i_y in 0..basis_size_y {
+                y.decompose_flat_index_into(i_y, &mut indices_y);
+                let flat_index_op_y = self.flat_index(&indices_y);
+                result += x.get_at_flat_index(i_x).conj() * self.matrix[(flat_index_op_x, flat_index_op_y)] * y.get_at_flat_index(i_y);
+            }
+        }
+        result
     }
 }
 
@@ -729,5 +772,14 @@ mod tests {
             OperatorMatrix::to_common_bases(&s_x, &ho);
         });
         assert!(result.is_err()); // This should panic because the operators act on incompatible bases.
+    }
+
+    #[test]
+    fn test_matrix_element_bases_matching_exactly() {
+        let s_x = OperatorMatrix::spin_half_x_operator(0);
+        let left = StateVector::zero(s_x.get_bases().clone());
+        let right = StateVector::zero(s_x.get_bases().clone());
+        let element = s_x.matrix_element(&left, &right);
+        assert_eq!(element, Complex::new(0.0, 0.0));
     }
 }
