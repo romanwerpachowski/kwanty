@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ops;
 use std::sync::LazyLock;
 
-use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, are_subset_of, common_degrees_of_freedom, decompose_flat_index_into, unique_degrees_of_freedom};
+use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, are_subset_of, bases_overlap, common_degrees_of_freedom, decompose_flat_index_into, unique_degrees_of_freedom};
 use crate::basis_representation::BasisRepresentation;
 use crate::vector_representation::StateVector;
 
@@ -193,11 +193,11 @@ impl OperatorMatrix {
     }
 
     /// Computes the tensor product of this operator matrix with another operator matrix.
-    /// The resulting operator acts on the combined Hilbert space of both operators.
+    /// The resulting operator acts on the combined Hilbert space of both operators (a tensor product of the individual Hilbert spaces).
     /// The resulting operator has a basis that is the union of the bases of both operators.
     /// Panics if the bases of the two operators have overlapping degrees of freedom.
     pub fn tensor_product(&self, other: &OperatorMatrix) -> OperatorMatrix {
-        if self.bases.keys().any(|k| other.bases.contains_key(k)) {
+        if bases_overlap(&self.bases, &other.bases) {
             panic!("Bases of the two operators have overlapping degrees of freedom");
         }
         let mut new_bases = self.bases.clone();
@@ -791,7 +791,7 @@ mod tests {
     #[test]
     fn test_matrix_element_bases() {
         let orig_s_z = OperatorMatrix::spin_half_z_operator(0);
-        let mut s_z = orig_s_z.expand_basis(0, 0, 4);
+        let s_z = orig_s_z.expand_basis(0, 0, 4);
         let left = StateVector::new(orig_s_z.get_bases().clone(),
             Array1::from_vec(vec![Complex::new(0.0, 1.0), Complex::new(2.0, 0.0)]),
         );

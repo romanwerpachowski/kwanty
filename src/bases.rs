@@ -163,6 +163,11 @@ pub fn unique_degrees_of_freedom(bases: &Bases, other: &Bases) -> (Vec<usize>, V
     (unique_to_bases, unique_to_other)
 }
 
+/// Checks if there is any overlapping degree of freedom between two sets of bases.
+pub fn bases_overlap(bases: &Bases, other: &Bases) -> bool {
+    bases.keys().any(|k| other.contains_key(k))
+}
+
 /// Joins two sets of bases.
 /// In case of overlapping degrees of freedom, check for basis compatibility and merge ranges of base indices.
 /// Panics if there is an overlapping degree of freedom with incompatible bases.
@@ -658,5 +663,37 @@ mod tests {
             common_base(&bases_a, &bases_b);
         });
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_bases_overlap() {
+        let mut bases_a = Bases::new();
+        bases_a.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 0,
+            size: 2,
+        });
+        bases_a.insert(1, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 2,
+            size: 2,
+        });
+
+        let mut bases_b = Bases::new();
+        bases_b.insert(0, Basis {
+            basis_type: BasisType::SpinHalfZ,
+            start_index: 4,
+            size: 2,
+        });
+        bases_b.insert(2, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 10,
+        });
+
+        assert!(bases_overlap(&bases_a, &bases_a));
+        assert!(bases_overlap(&bases_a, &bases_b));
+        bases_b.remove(&0);
+        assert!(!bases_overlap(&bases_a, &bases_b));
     }
 }
