@@ -776,10 +776,46 @@ mod tests {
 
     #[test]
     fn test_matrix_element_bases_matching_exactly() {
-        let s_x = OperatorMatrix::spin_half_x_operator(0);
-        let left = StateVector::zero(s_x.get_bases().clone());
-        let right = StateVector::zero(s_x.get_bases().clone());
-        let element = s_x.matrix_element(&left, &right);
-        assert_eq!(element, Complex::new(0.0, 0.0));
+        let s_z = OperatorMatrix::spin_half_z_operator(0);
+        let left = StateVector::new(s_z.get_bases().clone(),
+            Array1::from_vec(vec![Complex::new(0.0, 1.0), Complex::new(2.0, 0.0)]),
+        );
+        let right = StateVector::new(s_z.get_bases().clone(),
+            Array1::from_vec(vec![Complex::new(-1.0, 0.0), Complex::new(0.0, 1.0)]),
+        );
+        let element = s_z.matrix_element(&left, &right);
+        let expected_element = Complex::new(0.0, -1.0) * Complex::new(-1.0, 0.0) - Complex::new(2.0, 0.0) * Complex::new(0.0, 1.0);
+        assert_eq!(element, expected_element);
+    }
+
+    #[test]
+    fn test_matrix_element_bases() {
+        let orig_s_z = OperatorMatrix::spin_half_z_operator(0);
+        let mut s_z = orig_s_z.expand_basis(0, 0, 4);
+        let left = StateVector::new(orig_s_z.get_bases().clone(),
+            Array1::from_vec(vec![Complex::new(0.0, 1.0), Complex::new(2.0, 0.0)]),
+        );
+        let right = StateVector::new(orig_s_z.get_bases().clone(),
+            Array1::from_vec(vec![Complex::new(-1.0, 0.0), Complex::new(0.0, 1.0)]),
+        );
+        let element = s_z.matrix_element(&left, &right);
+        let expected_element = Complex::new(0.0, -1.0) * Complex::new(-1.0, 0.0) - Complex::new(2.0, 0.0) * Complex::new(0.0, 1.0);
+        assert_eq!(element, expected_element);
+    }
+
+    #[test]
+    fn test_matrix_element_bases_incompatible() {
+        let s_z = OperatorMatrix::spin_half_z_operator(0);
+        let ho = harmonic_oscillator_hamiltonian(0, 0.1, 10);
+        let left = StateVector::new(s_z.get_bases().clone(),
+            Array1::from_vec(vec![Complex::new(0.0, 1.0), Complex::new(2.0, 0.0)]),
+        );
+        let right = StateVector::new(ho.get_bases().clone(),
+            Array1::from_vec(vec![Complex::new(-1.0, 0.0); 10]),
+        );
+        let result = std::panic::catch_unwind(|| {
+            s_z.matrix_element(&left, &right);
+        });
+        assert!(result.is_err()); // This should panic because the bases are incompatible.
     }
 }
