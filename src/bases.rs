@@ -125,6 +125,16 @@ pub fn are_subset_of(bases: &Bases, other: &Bases) -> bool {
     true
 }
 
+/// Returns a vector of degrees of freedom that are common to both sets of bases.
+///
+/// # Arguments
+///
+/// * `bases` - The first set of bases.
+/// * `other` - The second set of bases.
+pub fn common_degrees_of_freedom(bases: &Bases, other: &Bases) -> Vec<usize> {
+    bases.keys().filter(|k| other.contains_key(k)).cloned().collect()
+}
+
 
 /// Spin-half Z basis.
 pub static SPIN_HALF_Z_BASIS: Basis = Basis {
@@ -385,5 +395,35 @@ mod tests {
             flat_index(&bases, &indices);
         });
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_common_degrees_of_freedom() {
+        let mut bases_a = Bases::new();
+        bases_a.insert(0, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 2,
+        });
+        bases_a.insert(1, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        });
+
+        let mut bases_b = Bases::new();
+        bases_b.insert(1, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 3,
+        });
+        bases_b.insert(2, Basis {
+            basis_type: BasisType::Hermitian,
+            start_index: 0,
+            size: 4,
+        });
+
+        let common = common_degrees_of_freedom(&bases_a, &bases_b);
+        assert_eq!(common, vec![1]);
     }
 }

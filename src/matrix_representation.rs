@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ops;
 use std::sync::LazyLock;
 
-use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, decompose_flat_index_into};
+use crate::bases::{Bases, Basis, BasisType, SPIN_HALF_Z_BASIS, common_degrees_of_freedom, decompose_flat_index_into};
 use crate::basis_representation::BasisRepresentation;
 
 
@@ -278,7 +278,7 @@ impl OperatorMatrix {
         }
 
         // Find common degrees of freedom and expand their bases to minimum common range.
-        let common_dofs = op_a.bases.keys().filter(|k| op_b.bases.contains_key(k)).cloned().collect::<Vec<_>>();
+        let common_dofs = common_degrees_of_freedom(&op_a.bases, &op_b.bases);
         for &dof in &common_dofs {
             let base_a = &op_a.bases[&dof];
             let base_b = &op_b.bases[&dof];
