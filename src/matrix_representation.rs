@@ -269,7 +269,8 @@ impl OperatorMatrix {
     /// Converts two representation objects to a common set of bases.
     /// Returns a tuple containing the two representations in the common bases.
     /// Objects are always cloned, even if they already share the same bases.
-    /// Panics if the bases corresponding to common degrees of freedom are incompatible.
+    /// It is assumed that each operator acts as an identity on the unique degrees of freedom of the other operator.
+    /// Panics if the bases corresponding to common degrees of freedom are incompatible.    
     fn to_common_bases(op_a: &OperatorMatrix, op_b: &OperatorMatrix) -> (OperatorMatrix, OperatorMatrix) {
         let mut op_a = op_a.clone();
         let mut op_b = op_b.clone();
@@ -293,6 +294,7 @@ impl OperatorMatrix {
         }
 
         // Find degrees of freedom that are unique to each operator and expand their bases accordingly.
+        // It is assumed that each operator acts as an identity on the unique degrees of freedom of the other operator.
         let (unique_dofs_a, unique_dofs_b) = unique_degrees_of_freedom(&op_a.bases, &op_b.bases);
         for &dof in &unique_dofs_a {
             let base_a = &op_a.bases[&dof];
